@@ -1,0 +1,20 @@
+{
+  // Root project so `c3c test` can run the library's unit tests.
+  // The target compiles the library sources and the test modules together,
+  // linking the static libwebsockets archive directly.
+  "targets": {
+    "lwsc3": {
+      "type" : "executable",
+      "sources" : [ "src/**", "tools/lwsc3.c3" ],
+      "linked-libraries" : [ "/opt/homebrew/lib/libwebsockets.a" ],
+      "link-args" : [ "-lssl", "-lcrypto" ]
+    },
+    "libwebsockets-test": {
+      "type" : "executable",
+      "sources" : [ "src/**", "tests/**" ],
+      // Static libwebsockets + OpenSSL, matching the library manifest.
+      "linked-libraries" : [ "/opt/homebrew/lib/libwebsockets.a" ],
+      "link-args" : [ "-lssl", "-lcrypto" ]
+    }
+  }
+}

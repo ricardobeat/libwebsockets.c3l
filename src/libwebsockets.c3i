@@ -1,0 +1,516 @@
+module libwebsockets;
+
+const int LWS_PRE = 16;
+
+alias Lws = void;
+alias LwsContext = void;
+alias LwsVhost = void;
+
+alias Wsi = Lws;
+alias Context = LwsContext;
+alias Vhost = LwsVhost;
+
+alias CallbackReason = int;
+alias WriteProtocol = int;
+alias CloseStatus = int;
+
+alias CallbackFn = fn int(Lws* wsi, CallbackReason reason, void* user, void* in_, sz len);
+alias LogEmitFn = fn void(int level, char* line);
+
+struct Protocols {
+    char* name;
+    CallbackFn callback;
+    sz per_session_data_size;
+    sz rx_buffer_size;
+    uint id;
+    void* user;
+    sz tx_packet_size;
+}
+
+struct ContextCreationInfo {
+    char* iface;
+    Protocols* protocols;
+    void* extensions;
+    void* token_limits;
+    char* http_proxy_address;
+    void* headers;
+    void* reject_service_keywords;
+    void* pvo;
+    char* log_filepath;
+    void* mounts;
+    char* server_string;
+    char* error_document_404;
+    int port;
+    uint http_proxy_port;
+    uint max_http_header_data2;
+    uint max_http_header_pool2;
+    int keepalive_timeout;
+    uint[7] http2_settings;
+    ushort max_http_header_data;
+    ushort max_http_header_pool;
+    char* ssl_private_key_password;
+    char* ssl_cert_filepath;
+    char* ssl_private_key_filepath;
+    char* ssl_ca_filepath;
+    char* ssl_cipher_list;
+    char* tls_ciphers_iana;
+    char* ecdh_curve;
+    char* tls1_3_plus_cipher_list;
+    void* server_ssl_cert_mem;
+    void* server_ssl_private_key_mem;
+    void* server_ssl_ca_mem;
+    long ssl_options_set;
+    long ssl_options_clear;
+    int simultaneous_ssl_restriction;
+    int simultaneous_ssl_handshake_restriction;
+    int ssl_info_event_mask;
+    uint server_ssl_cert_mem_len;
+    uint server_ssl_private_key_mem_len;
+    uint server_ssl_ca_mem_len;
+    char* alpn;
+    char* client_ssl_private_key_password;
+    char* client_ssl_cert_filepath;
+    void* client_ssl_cert_mem;
+    uint client_ssl_cert_mem_len;
+    char* client_ssl_private_key_filepath;
+    void* client_ssl_key_mem;
+    char* client_ssl_ca_filepath;
+    void* client_ssl_ca_mem;
+    char* client_ssl_cipher_list;
+    char* client_tls_ciphers_iana;
+    char* client_tls_1_3_plus_cipher_list;
+    long ssl_client_options_set;
+    long ssl_client_options_clear;
+    uint client_ssl_ca_mem_len;
+    uint client_ssl_key_mem_len;
+    void* provided_client_ssl_ctx;
+    int ka_time;
+    int ka_probes;
+    int ka_interval;
+    uint timeout_secs;
+    uint connect_timeout_secs;
+    int bind_iface;
+    uint timeout_secs_ah_idle;
+    uint tls_session_timeout;
+    uint tls_session_cache_max;
+    uint gid;
+    uint uid;
+    ulong options;
+    void* user;
+    uint count_threads;
+    uint fd_limit_per_thread;
+    char* vhost_name;
+    void* external_baggage_free_on_destroy;
+    uint pt_serv_buf_size;
+    void* fops;
+    void** foreign_loops;
+    void* signal_cb;
+    LwsContext** pcontext;
+    void* finalize;
+    void* finalize_arg;
+    char* listen_accept_role;
+    char* listen_accept_protocol;
+    Protocols** pprotocols;
+    char* username;
+    char* groupname;
+    char* unix_socket_perms;
+    void* system_ops;
+    void* retry_and_idle_policy;
+    void* register_notifier_list;
+    char* pss_policies_json;
+    void* pss_plugins;
+    char* ss_proxy_bind;
+    char* ss_proxy_address;
+    ushort ss_proxy_port;
+    void* txp_ops_ssproxy;
+    void* txp_ssproxy_info;
+    void* txp_ops_sspc;
+    int rlimit_nofile;
+    void* early_smd_cb;
+    void* early_smd_opaque;
+    uint early_smd_class_filter;
+    ulong smd_ttl_us;
+    ushort smd_queue_depth;
+    int fo_listen_queue;
+    void* event_lib_custom;
+    void* log_cx;
+    char* http_nsc_filepath;
+    ulong http_nsc_heap_max_footprint;
+    ulong http_nsc_heap_max_items;
+    ulong http_nsc_heap_max_payload;
+    int default_loglevel;
+    int vh_listen_sockfd;
+    char* wol_if;
+    char* lws_stub;
+    int argc;
+    char** argv;
+    uint quic_mtu;
+    void* quic_tx_credit_cb;
+    void* quic_cc_ops;
+    char* quic_preferred_addresses;
+    uint quic_initial_cwnd;
+    uint quic_0rtt_max_size;
+    ulong max_http_body_size;
+    void*[1] _unused;
+}
+
+struct ClientConnectInfo {
+    LwsContext* context;
+    char* address;
+    int port;
+    int ssl_connection;
+    char* path;
+    char* host;
+    char* origin;
+    char* protocol;
+    int ietf_version_or_minus_one;
+    void* userdata;
+    void* client_exts;
+    char* method;
+    Lws* parent_wsi;
+    char* uri_replace_from;
+    char* uri_replace_to;
+    LwsVhost* vhost;
+    Lws** pwsi;
+    char* iface;
+    int local_port;
+    char* local_protocol_name;
+    char* alpn;
+    void* opaque_user_data;
+    void* retry_and_idle_policy;
+    int manual_initial_tx_credit;
+    char sys_tls_client_cert;
+    char priority;
+    void* mqtt_cp;
+    char* fi_wsi_name;
+    ushort keep_warm_secs;
+    void* log_cx;
+    char* auth_username;
+    char* auth_password;
+    char allow_reserved_bits;
+    char allow_unknown_opcode;
+    char disable_h3_fallback;
+    void*[3] _unused;
+}
+
+const CallbackReason CB_ESTABLISHED = 0;
+const CallbackReason CB_CLIENT_CONNECTION_ERROR = 1;
+const CallbackReason CB_CLIENT_FILTER_PRE_ESTABLISH = 2;
+const CallbackReason CB_CLIENT_ESTABLISHED = 3;
+const CallbackReason CB_CLOSED = 4;
+const CallbackReason CB_CLOSED_HTTP = 5;
+const CallbackReason CB_RECEIVE = 6;
+const CallbackReason CB_RECEIVE_PONG = 7;
+const CallbackReason CB_CLIENT_WRITEABLE = 10;
+const CallbackReason CB_SERVER_WRITEABLE = 11;
+const CallbackReason CB_HTTP = 12;
+const CallbackReason CB_HTTP_BODY = 13;
+const CallbackReason CB_HTTP_BODY_COMPLETION = 14;
+const CallbackReason CB_HTTP_FILE_COMPLETION = 15;
+const CallbackReason CB_HTTP_WRITEABLE = 16;
+const CallbackReason CB_FILTER_NETWORK_CONNECTION = 17;
+const CallbackReason CB_FILTER_HTTP_CONNECTION = 18;
+const CallbackReason CB_SERVER_NEW_CLIENT_INSTANTIATED = 19;
+const CallbackReason CB_FILTER_PROTOCOL_CONNECTION = 20;
+const CallbackReason CB_OPENSSL_LOAD_EXTRA_CLIENT_VERIFY_CERTS = 21;
+const CallbackReason CB_OPENSSL_LOAD_EXTRA_SERVER_VERIFY_CERTS = 22;
+const CallbackReason CB_OPENSSL_PERFORM_CLIENT_CERT_VERIFICATION = 23;
+const CallbackReason CB_CLIENT_APPEND_HANDSHAKE_HEADER = 24;
+const CallbackReason CB_CONFIRM_EXTENSION_OKAY = 25;
+const CallbackReason CB_CLIENT_CONFIRM_EXTENSION_SUPPORTED = 26;
+const CallbackReason CB_PROTOCOL_INIT = 27;
+const CallbackReason CB_PROTOCOL_DESTROY = 28;
+const CallbackReason CB_WSI_CREATE = 29;
+const CallbackReason CB_WSI_DESTROY = 30;
+const CallbackReason CB_GET_THREAD_ID = 31;
+const CallbackReason CB_ADD_POLL_FD = 32;
+const CallbackReason CB_DEL_POLL_FD = 33;
+const CallbackReason CB_CHANGE_MODE_POLL_FD = 34;
+const CallbackReason CB_LOCK_POLL = 35;
+const CallbackReason CB_UNLOCK_POLL = 36;
+const CallbackReason CB_WS_PEER_INITIATED_CLOSE = 38;
+const CallbackReason CB_WS_EXT_DEFAULTS = 39;
+const CallbackReason CB_CGI = 40;
+const CallbackReason CB_CGI_TERMINATED = 41;
+const CallbackReason CB_CGI_STDIN_DATA = 42;
+const CallbackReason CB_CGI_STDIN_COMPLETED = 43;
+const CallbackReason CB_ESTABLISHED_CLIENT_HTTP = 44;
+const CallbackReason CB_CLOSED_CLIENT_HTTP = 45;
+const CallbackReason CB_RECEIVE_CLIENT_HTTP = 46;
+const CallbackReason CB_COMPLETED_CLIENT_HTTP = 47;
+const CallbackReason CB_RECEIVE_CLIENT_HTTP_READ = 48;
+const CallbackReason CB_HTTP_BIND_PROTOCOL = 49;
+const CallbackReason CB_HTTP_DROP_PROTOCOL = 50;
+const CallbackReason CB_CHECK_ACCESS_RIGHTS = 51;
+const CallbackReason CB_PROCESS_HTML = 52;
+const CallbackReason CB_ADD_HEADERS = 53;
+const CallbackReason CB_SESSION_INFO = 54;
+const CallbackReason CB_GS_EVENT = 55;
+const CallbackReason CB_HTTP_PMO = 56;
+const CallbackReason CB_CLIENT_HTTP_WRITEABLE = 57;
+const CallbackReason CB_OPENSSL_PERFORM_SERVER_CERT_VERIFICATION = 58;
+const CallbackReason CB_RAW_RX = 59;
+const CallbackReason CB_RAW_CLOSE = 60;
+const CallbackReason CB_RAW_WRITEABLE = 61;
+const CallbackReason CB_RAW_ADOPT = 62;
+const CallbackReason CB_RAW_ADOPT_FILE = 63;
+const CallbackReason CB_RAW_RX_FILE = 64;
+const CallbackReason CB_RAW_WRITEABLE_FILE = 65;
+const CallbackReason CB_RAW_CLOSE_FILE = 66;
+const CallbackReason CB_SSL_INFO = 67;
+const CallbackReason CB_CHILD_CLOSING = 69;
+const CallbackReason CB_CGI_PROCESS_ATTACH = 70;
+const CallbackReason CB_EVENT_WAIT_CANCELLED = 71;
+const CallbackReason CB_VHOST_CERT_AGING = 72;
+const CallbackReason CB_TIMER = 73;
+const CallbackReason CB_VHOST_CERT_UPDATE = 74;
+const CallbackReason CB_CLIENT_CLOSED = 75;
+const CallbackReason CB_CLIENT_HTTP_DROP_PROTOCOL = 76;
+const CallbackReason CB_WS_SERVER_BIND_PROTOCOL = 77;
+const CallbackReason CB_WS_SERVER_DROP_PROTOCOL = 78;
+const CallbackReason CB_WS_CLIENT_BIND_PROTOCOL = 79;
+const CallbackReason CB_WS_CLIENT_DROP_PROTOCOL = 80;
+const CallbackReason CB_RAW_SKT_BIND_PROTOCOL = 81;
+const CallbackReason CB_RAW_SKT_DROP_PROTOCOL = 82;
+const CallbackReason CB_RAW_FILE_BIND_PROTOCOL = 83;
+const CallbackReason CB_RAW_FILE_DROP_PROTOCOL = 84;
+const CallbackReason CB_CLIENT_HTTP_BIND_PROTOCOL = 85;
+const CallbackReason CB_HTTP_CONFIRM_UPGRADE = 86;
+const CallbackReason CB_VERIFY_BASIC_AUTHORIZATION = 102;
+const CallbackReason CB_WSI_TX_CREDIT_GET = 103;
+const CallbackReason CB_CLIENT_HTTP_REDIRECT = 104;
+const CallbackReason CB_CONNECTING = 105;
+const CallbackReason CB_MQTT_NEW_CLIENT_INSTANTIATED = 200;
+const CallbackReason CB_MQTT_IDLE = 201;
+const CallbackReason CB_MQTT_CLIENT_ESTABLISHED = 202;
+const CallbackReason CB_MQTT_SUBSCRIBED = 203;
+const CallbackReason CB_MQTT_CLIENT_WRITEABLE = 204;
+const CallbackReason CB_MQTT_CLIENT_RX = 205;
+const CallbackReason CB_MQTT_UNSUBSCRIBED = 206;
+const CallbackReason CB_MQTT_DROP_PROTOCOL = 207;
+const CallbackReason CB_MQTT_CLIENT_CLOSED = 208;
+const CallbackReason CB_MQTT_ACK = 209;
+const CallbackReason CB_MQTT_RESEND = 210;
+const CallbackReason CB_MQTT_UNSUBSCRIBE_TIMEOUT = 211;
+const CallbackReason CB_MQTT_SHADOW_TIMEOUT = 212;
+const CallbackReason CB_MQTT_QOS2_RX_COMPLETE = 213;
+const CallbackReason CB_HTTP_INTERCEPTOR_CHECK = 214;
+const CallbackReason CB_GET_PSS_SIZE = 215;
+const CallbackReason CB_DHT_VERB_DISPATCH = 216;
+const CallbackReason CB_QT_SERVER_RECEIVE = 217;
+const CallbackReason CB_QT_CLIENT_RECEIVE = 218;
+const CallbackReason CB_CLIENT_ESTABLISHED_EARLY = 219;
+const CallbackReason CB_USER = 1000;
+
+const WriteProtocol WRITE_TEXT = 0;
+const WriteProtocol WRITE_BINARY = 1;
+const WriteProtocol WRITE_CONTINUATION = 2;
+const WriteProtocol WRITE_HTTP = 3;
+const WriteProtocol WRITE_PING = 5;
+const WriteProtocol WRITE_PONG = 6;
+const WriteProtocol WRITE_HTTP_FINAL = 7;
+const WriteProtocol WRITE_HTTP_HEADERS = 8;
+const WriteProtocol WRITE_HTTP_HEADERS_CONTINUATION = 9;
+const WriteProtocol WRITE_QUIC_DATAGRAM = 10;
+const WriteProtocol WRITE_BUFLIST = 0x20;
+const WriteProtocol WRITE_CLIENT_IGNORE_XOR_MASK = 0x40;
+const WriteProtocol WRITE_NO_FIN = 0x80;
+
+const CloseStatus CLOSE_STATUS_NOSTATUS = 0;
+const CloseStatus CLOSE_STATUS_NORMAL = 1000;
+const CloseStatus CLOSE_STATUS_GOINGAWAY = 1001;
+const CloseStatus CLOSE_STATUS_PROTOCOL_ERR = 1002;
+const CloseStatus CLOSE_STATUS_UNACCEPTABLE_OPCODE = 1003;
+const CloseStatus CLOSE_STATUS_RESERVED = 1004;
+const CloseStatus CLOSE_STATUS_NO_STATUS = 1005;
+const CloseStatus CLOSE_STATUS_ABNORMAL = 1006;
+const CloseStatus CLOSE_STATUS_INVALID_PAYLOAD = 1007;
+const CloseStatus CLOSE_STATUS_POLICY_VIOLATION = 1008;
+const CloseStatus CLOSE_STATUS_MESSAGE_TOO_LARGE = 1009;
+const CloseStatus CLOSE_STATUS_EXTENSION_REQUIRED = 1010;
+const CloseStatus CLOSE_STATUS_UNEXPECTED_CONDITION = 1011;
+const CloseStatus CLOSE_STATUS_TLS_FAILURE = 1015;
+
+const int CONTEXT_PORT_NO_LISTEN = 0;
+const int CONTEXT_PORT_NO_LISTEN_SERVER = -1;
+
+const ulong SERVER_OPTION_REQUIRE_VALID_OPENSSL_CLIENT_CERT = (1 << 1) | (1 << 12);
+const ulong SERVER_OPTION_SKIP_SERVER_CANONICAL_NAME = 1 << 2;
+const ulong SERVER_OPTION_ALLOW_NON_SSL_ON_SSL_PORT = (1 << 3) | (1 << 12);
+const ulong SERVER_OPTION_LIBEV = 1 << 4;
+const ulong SERVER_OPTION_DISABLE_IPV6 = 1 << 5;
+const ulong SERVER_OPTION_DISABLE_OS_CA_CERTS = 1 << 6;
+const ulong SERVER_OPTION_PEER_CERT_NOT_REQUIRED = 1 << 7;
+const ulong SERVER_OPTION_VALIDATE_UTF8 = 1 << 8;
+const ulong SERVER_OPTION_SSL_ECDH = (1 << 9) | (1 << 12);
+const ulong SERVER_OPTION_LIBUV = 1 << 10;
+const ulong SERVER_OPTION_REDIRECT_HTTP_TO_HTTPS = (1 << 11) | (1 << 12);
+const ulong SERVER_OPTION_DO_SSL_GLOBAL_INIT = 1 << 12;
+const ulong SERVER_OPTION_EXPLICIT_VHOSTS = 1 << 13;
+const ulong SERVER_OPTION_UNIX_SOCK = 1 << 14;
+const ulong SERVER_OPTION_STS = 1 << 15;
+const ulong SERVER_OPTION_IPV6_V6ONLY_MODIFY = 1 << 16;
+const ulong SERVER_OPTION_IPV6_V6ONLY_VALUE = 1 << 17;
+const ulong SERVER_OPTION_ALLOW_JOURNALING = 1 << 18;
+const ulong SERVER_OPTION_VH_H2_HALF_CLOSED_LONG_POLL = 1 << 19;
+const ulong SERVER_OPTION_GIBBING = 1 << 20;
+const ulong SERVER_OPTION_VHOST_UPG_STRICT_HOST_CHECK = 1 << 21;
+const ulong SERVER_OPTION_H2_PRIOR_KNOWLEDGE = 1 << 22;
+const ulong SERVER_OPTION_IGNORE_MISSING_CERT = 1 << 23;
+const ulong SERVER_OPTION_ALLOW_HTTP_ON_HTTPS_LISTENER = (1 << 24) | (1 << 12);
+const ulong SERVER_OPTION_FAIL_HTTP2_UPGRADE = 1 << 25;
+const ulong SERVER_OPTION_ONLY_IPV6 = 1 << 26;
+const ulong SERVER_OPTION_RCU_IPC = 1 << 27;
+const ulong SERVER_OPTION_FAULT_INJECTION = 1 << 28;
+const ulong SERVER_OPTION_ADOPT_APPLY_LISTEN_ACCEPT_CONFIG = 1 << 29;
+const ulong SERVER_OPTION_HTTP_MONITORED_HEADER = 1 << 30;
+const ulong SERVER_OPTION_DISABLE_TLS_SESSION_CACHE = 1 << 31;
+const ulong SERVER_OPTION_VERIFY_HOSTNAME = 1ul << 32;
+
+const int LCCSCF_USE_SSL = 1;
+const int LCCSCF_ALLOW_SELFSIGNED = 2;
+const int LCCSCF_SKIP_SERVER_CERT_HOSTNAME_CHECK = 4;
+const int LCCSCF_ALLOW_EXPIRED = 8;
+const int LCCSCF_NO_IPV6 = 0x10;
+const int LCCSCF_H2_QUIRK_NGHTTP2_SA_ONLY = 0x20;
+const int LCCSCF_H2_QUIRK_OVERFLOWS_COOKIES = 0x40;
+const int LCCSCF_ACCEPT_TLS_DOWNGRADE_REDIRECTS = 0x80;
+const int LCCSCF_IP_LOW_TTL = 0x100;
+const int LCCSCF_PRIORITIZE_READS = 0x200;
+const int LCCSCF_SECSTREAM_CLIENT = 0x400;
+const int LCCSCF_NO_IDLE_REDIRECT = 0x800;
+const int LCCSCF_NO_REDO = 0x1000;
+const int LCCSCF_H2_MANUAL_REFLOW = 0x2000;
+const int LCCSCF_MUXABLE_STREAM = 0x4000;
+const int LCCSCF_PIPELINING = 0x8000;
+const int LCCSCF_ALLOW_INSECURE_HTTP2_DOWNGRADE = 0x10000;
+const int LCCSCF_NO_CACHE_DIR = 0x20000;
+const int LCCSCF_ALLOW_HTTP2_UPGRADE = 0x40000;
+const int LCCSCF_NO_COOKIES = 0x80000;
+const int LCCSCF_TCP_NODELAY = 0x100000;
+const int LCCSCF_DEFER_IPV6 = 0x200000;
+const int LCCSCF_DEFER_IPV4 = 0x400000;
+
+const int LLL_ERR = 1 << 0;
+const int LLL_WARN = 1 << 1;
+const int LLL_NOTICE = 1 << 2;
+const int LLL_INFO = 1 << 3;
+const int LLL_DEBUG = 1 << 4;
+const int LLL_PARSER = 1 << 5;
+const int LLL_HEADER = 1 << 6;
+const int LLL_EXT = 1 << 7;
+const int LLL_CLIENT = 1 << 8;
+const int LLL_LATENCY = 1 << 9;
+const int LLL_USER = 1 << 10;
+
+// Values for enum lws_token_indexes as compiled in the homebrew build.
+// Token numbering is build-conditional, so only include tokens verified
+// against the installed library (via offsetof-style C probe).
+const int WSI_TOKEN_GET_URI = 0;
+const int WSI_TOKEN_POST_URI = 1;
+const int WSI_TOKEN_OPTIONS_URI = 2;
+const int WSI_TOKEN_HOST = 3;
+const int WSI_TOKEN_CONNECTION = 4;
+const int WSI_TOKEN_UPGRADE = 5;
+const int WSI_TOKEN_PROTOCOL = 12;
+const int WSI_TOKEN_HTTP_CONTENT_LENGTH = 27;
+const int WSI_TOKEN_HTTP_CONTENT_TYPE = 28;
+
+extern fn LwsContext* lws_create_context(ContextCreationInfo* info);
+extern fn void lws_context_destroy(LwsContext* context);
+extern fn LwsVhost* lws_create_vhost(LwsContext* context, ContextCreationInfo* info);
+extern fn void lws_vhost_destroy(LwsVhost* vhost);
+
+extern fn int lws_service(LwsContext* context, int timeout_ms);
+extern fn int lws_service_tsi(LwsContext* context, int timeout_ms, int tsi);
+extern fn void lws_cancel_service_pt(Lws* wsi);
+extern fn void lws_cancel_service(LwsContext* context);
+
+extern fn Lws* lws_client_connect_via_info(ClientConnectInfo* info);
+
+extern fn int lws_write(Lws* wsi, char* buf, sz len, WriteProtocol protocol);
+extern fn int lws_callback_on_writable(Lws* wsi);
+extern fn int lws_callback_on_writable_all_protocol(LwsContext* context, Protocols* protocol);
+extern fn int lws_callback_on_writable_all_protocol_vhost(LwsVhost* vhost, Protocols* protocol);
+extern fn void lws_close_reason(Lws* wsi, CloseStatus status, char* buf, sz len);
+extern fn int lws_close_free_wsi(Lws* wsi, CloseStatus status, char* reason);
+
+extern fn LwsContext* lws_get_context(Lws* wsi);
+extern fn LwsVhost* lws_get_vhost(Lws* wsi);
+extern fn char* lws_get_vhost_name(LwsVhost* vhost);
+extern fn LwsVhost* lws_get_vhost_by_name(LwsContext* context, char* name);
+extern fn int lws_get_vhost_port(LwsVhost* vhost);
+extern fn void* lws_get_vhost_user(LwsVhost* vhost);
+extern fn char* lws_get_vhost_iface(LwsVhost* vhost);
+extern fn void* lws_vhost_user(LwsVhost* vhost);
+extern fn void* lws_context_user(LwsContext* context);
+extern fn Protocols* lws_get_protocol(Lws* wsi);
+extern fn void* lws_get_opaque_user_data(Lws* wsi);
+extern fn int lws_get_vhost_listen_port(LwsVhost* vhost);
+extern fn int lws_get_count_threads(LwsContext* context);
+
+extern fn void* lws_protocol_vh_priv_zalloc(LwsVhost* vhost, Protocols* prot, int size);
+extern fn void* lws_protocol_vh_priv_get(LwsVhost* vhost, Protocols* prot);
+
+extern fn void lws_set_log_level(int level, LogEmitFn log_emit_function);
+extern fn void lwsl_emit_syslog(int level, char* line);
+extern fn void lwsl_emit_stderr(int level, char* line);
+extern fn void lwsl_emit_stderr_notimestamp(int level, char* line);
+
+extern fn int lws_is_final_fragment(Lws* wsi);
+extern fn int lws_is_first_fragment(Lws* wsi);
+
+extern fn void lws_set_timer_usecs(Lws* wsi, long usecs);
+extern fn void lws_validity_confirmed(Lws* wsi);
+
+extern fn void _lws_context_info_defaults(ContextCreationInfo* info, char* ssp);
+
+extern fn int lws_http_client_read(Lws* wsi, char** buf, int* len);
+extern fn int lws_http_client_http_response(Lws* wsi);
+
+extern fn int lws_serve_http_file(Lws* wsi, char* file, char* content_type, char* other_headers, sz other_headers_len);
+extern fn int lws_http_transaction_completed(Lws* wsi);
+extern fn int lws_http_transaction_completed_client(Lws* wsi);
+
+extern fn int lws_hdr_total_length(Lws* wsi, int token);
+extern fn int lws_hdr_copy(Lws* wsi, char* dst, int len, int token);
+extern fn int lws_hdr_copy_fragment(Lws* wsi, char* dst, int len, int token, int frag_idx);
+extern fn int lws_hdr_fragment_length(Lws* wsi, int token, int frag_idx);
+extern fn int lws_hdr_custom_length(Lws* wsi, char* name, int nlen);
+extern fn int lws_hdr_custom_copy(Lws* wsi, char* dst, int len, char* name, int nlen);
+
+extern fn int lws_add_http_header_status(Lws* wsi, uint code, char** p, char* end);
+extern fn int lws_add_http_header_by_name(Lws* wsi, char* name, char* value, int length, char** p, char* end);
+extern fn int lws_add_http_header_by_token(Lws* wsi, int token, char* value, int length, char** p, char* end);
+extern fn int lws_add_http_header_content_length(Lws* wsi, ulong content_length, char** p, char* end);
+extern fn int lws_finalize_http_header(Lws* wsi, char** p, char* end);
+extern fn int lws_finalize_write_http_header(Lws* wsi, char* start, char** p, char* end);
+extern fn int lws_http_redirect(Lws* wsi, int code, char* loc, int len, char** p, char* end);
+
+extern fn int lws_get_peer_simple(Lws* wsi, char* name, int namelen);
+extern fn int lws_get_peer_addresses(Lws* wsi, int fd, char* name, int name_len, char* rip, int rip_len);
+
+extern fn int lws_get_socket_fd(Lws* wsi);
+
+
+extern fn int lws_parse_uri(char* p, char** prot, char** ads, int* port, char** path);
+
+extern fn int lws_b64_encode_string(char* in, int in_len, char* out, int out_size);
+extern fn int lws_b64_decode_string(char* in, int in_len, char* out, int out_size);
+
+extern fn void lws_get_random(LwsContext* context, void* buf, int len);
+
+
+extern fn int lws_is_ssl(Lws* wsi);
+
+extern fn int lws_ssl_capable_read(Lws* wsi, char* buf, int len);
+extern fn int lws_ssl_capable_write(Lws* wsi, char* buf, int len);
+
+
+extern fn void lws_set_allocator(void* allocator);
+
+
+
+extern fn int lws_get_peer_write_allowance(Lws* wsi);
+
+

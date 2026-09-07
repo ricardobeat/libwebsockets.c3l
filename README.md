@@ -1,0 +1,129 @@
+# libwebsockets.c3
+
+C3 language wrapper around [libwebsockets](https://libwebsockets.org) (C library, version 5.x).
+Thin, 1:1 extern bindings: the [C API docs](https://libwebsockets.org/lws-api-doc/html/) remain the reference.
+
+## What's provided
+
+- `module libwebsockets` with extern declarations for the core API:
+  contexts/vhosts (`lws_create_context`, `lws_create_vhost`, ...),
+  service loop (`lws_service`), websocket I/O (`lws_write`,
+  `lws_callback_on_writable`, ...), client connections
+  (`lws_client_connect_via_info`), HTTP helpers, logging, base64, misc.
+- Struct mirrors of `lws_protocols`, `lws_context_creation_info`,
+  `lws_client_connect_info` with layout verified against the installed C
+  library (sizes 56 / 880 / 264 bytes on arm64 macOS).
+- Constants as module consts: callback reasons (`CB_*`), write protocols
+  (`WRITE_*`), close statuses (`CLOSE_STATUS_*`), server options
+  (`SERVER_OPTION_*`), client flags (`LCCSCF_*`), log levels (`LLL_*`).
+- `context_info_defaults(&info)` — safe wrapper around
+  `lws_context_info_defaults` that passes the `ssp` argument as `null`.
+
+Opaque C handles (`lws`, `lws_context`, `lws_vhost`) are exposed as the
+aliases `Lws`, `Context` and `Vhost`.
+
+## Requirements
+
+- A libwebsockets installation with its headers (e.g. `brew install libwebsockets`).
+- OpenSSL (libwebsockets links against it): `brew install openssl@3`.
+- The manifest links the static archive `/opt/homebrew/lib/libwebsockets.a`
+  on macOS and plain `libwebsockets` on Linux, with `-lssl -lcrypto`.
+  Adjust `manifest.json` if your installation lives elsewhere.
+
+## Usage
+
+```c3
+module myapp;
+import libwebsockets;
+import std::io;
+
+fn int echo_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reason,
+                     void* user, void* in_, sz len)
+{
+    switch (reason) {
+        case libwebsockets::CB_RECEIVE: {
+            // every tx buffer needs LWS_PRE bytes of headroom
+            char[libwebsockets::LWS_PRE + 1024] buf;
+            mem::copy((char*)&buf[libwebsockets::LWS_PRE], in_, len);
+            libwebsockets::lws_write(wsi, (char*)&buf[libwebsockets::LWS_PRE],
+                                     len, libwebsockets::WRITE_TEXT);
+        }
+        case libwebsockets::CB_CLOSED: io::printn("client gone");
+        default: break;
+    }
+    return 0;
+}
+
+libwebsockets::Protocols[2] protocols = {
+    { .name = "echo", .callback = &echo_callback,
+      .per_session_data_size = 0, .rx_buffer_size = 2048 },
+    { .name = null, .callback = null },
+};
+
+fn int main()
+{
+    libwebsockets::ContextCreationInfo info = {};
+    libwebsockets::context_info_defaults(&info);
+    info.port = 9001;
+    info.iface = "127.0.0.1";
+    info.protocols = &protocols[0];
+    libwebsockets::Context* ctx = libwebsockets::lws_create_context(&info);
+    while (true) libwebsockets::lws_service(ctx, 50);
+}
+```
+
+Build an app against the library:
+
+```sh
+c3c compile myapp.c3 --lib libwebsockets --libdir /path/to/libwebsockets.c3l
+```
+
+Run the library's unit tests (struct sizes, constant values, context
+create/destroy smoke test) from the repo root:
+
+```sh
+c3c test libwebsockets-test
+```
+
+## lwsc3 — demo client
+
+`tools/lwsc3.c3` is a minimal HTTP/HTTPS client built on the wrapper's
+client API (`lws_client_connect_via_info` + `LCCSCF_USE_SSL`). It takes a
+URL, prints the response body, and aborts after 10 s via an lws timer:
+
+```sh
+c3c build lwsc3
+./lwsc3 https://example.com/          # prints the body
+./lwsc3 http://example.com/           # plain http works too
+```
+
+## Example
+
+A working WebSocket echo server (binds loopback only) lives in
+`examples/echo_server.c3`:
+
+```sh
+c3c compile-run examples/echo_server.c3 --lib libwebsockets --libdir ..
+# test from another terminal, e.g. with websocat:
+#   websocat ws://127.0.0.1:9001 --protocol echo
+```
+
+## Notes and gotchas
+
+- Struct field order must match the C headers exactly; the C library has
+  build-dependent conditional fields. The mirrors here match the stock
+  homebrew build (`brew install libwebsockets`). If you link against a
+  differently-configured build, re-check sizes with a C `offsetof` probe.
+- lws requires `LWS_PRE` (16) spare bytes before the payload in every
+  buffer passed to `lws_write` / `lws_write`-family functions.
+- The protocol array passed to `info.protocols` must be terminated by an
+  entry with a `null` callback.
+- Callbacks run on the lws service thread; return non-zero from a callback
+  to close the connection.
+- `lws_service` ignores its `timeout_ms` argument since lws 3.2 and sleeps
+  until an event is queued. In multi-threaded setups, other threads must
+  wake the service loop with `lws_cancel_service()` when they produce no
+  further events (the test suite does exactly this).
+- The static archive is linked in full-symbol resolution mode, but OpenSSL
+  stays dynamic (it links `libssl.dylib`/`libcrypto.dylib`) since homebrew's
+  libwebsockets was built against dynamic OpenSSL.
