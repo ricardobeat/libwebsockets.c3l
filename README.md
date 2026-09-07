@@ -18,6 +18,9 @@ Thin, 1:1 extern bindings: the [C API docs](https://libwebsockets.org/lws-api-do
   (`SERVER_OPTION_*`), client flags (`LCCSCF_*`), log levels (`LLL_*`).
 - `context_info_defaults(&info)` — safe wrapper around
   `lws_context_info_defaults` that passes the `ssp` argument as `null`.
+- `module lws` — a small synchronous HTTP/HTTPS client with a
+  requests/httpx-style API (`lws::get`, `lws::post`, `lws::Client`,
+  `lws::Response`), described below.
 
 Opaque C handles (`lws`, `lws_context`, `lws_vhost`) are exposed as the
 aliases `Lws`, `Context` and `Vhost`.
@@ -78,8 +81,9 @@ Build an app against the library:
 c3c compile myapp.c3 --lib libwebsockets --libdir /path/to/libwebsockets.c3l
 ```
 
-Run the library's unit tests (struct sizes, constant values, context
-create/destroy smoke test) from the repo root:
+Run the library's unit tests (wrapper smoke tests plus `lws::` integration
+tests against a loopback server: GET/POST round-trips, connection errors,
+and timeout) from the repo root:
 
 ```sh
 c3c test libwebsockets-test
@@ -98,11 +102,50 @@ the C side by a further ~30%, but the C3 struct mirrors in
 `src/libwebsockets.c3i` are layout-verified against the homebrew build and
 would need re-probing, so that trade-off is left to the reader.
 
+## HTTP client API (`module lws`)
+
+`src/lws.c3` wraps the raw client plumbing (context, connection, event
+loop, watchdog, header/body capture) into a small requests-style API. A
+one-shot request is a single call:
+
+```c3
+import lws;
+
+lws::Response? r = lws::get("https://example.com/");
+if (catch err = r) { io::printfn("request failed: %s", err); return; }
+
+io::printfn("status=%d body=%s", r.status, r.body);   // r.ok() for 2xx
+String ct = r.header("Content-Type");                 // "" if absent
+r.free();                                              // releases body/headers
+```
+
+For options, configure a `Client` (zero values are sensible defaults):
+
+```c3
+lws::Client c = { .timeout_secs = 20, .retries = 3, .user_agent = "my-app" };
+lws::Response? r = c.post("https://example.com/api", "payload");
+```
+
+Guarantees and limits:
+
+- Every request is bounded: a watchdog timer aborts after `timeout_secs`
+  (default 10 s) with `TIMEOUT`; connection failures retry up to
+  `retries` times (default 2) with `CONNECTION_ERROR`. Faults:
+  `URL_ERROR`, `CONNECTION_ERROR`, `TIMEOUT`, `TRANSPORT_ERROR`.
+- Lifecycle is internal: each call creates and destroys its own lws
+  context. The only bookkeeping is `Response.free()`.
+- `Response.headers` captures the standard headers lws parses into its
+  token table (about two dozen: content-type, content-length, date,
+  location, server, set-cookie, ...). Unknown/custom `x-*` headers are
+  not exposed by libwebsockets' client API.
+- Redirects are returned as their 3xx status; automatic following is not
+  implemented yet.
+
 ## lwsc3 — demo client
 
-`tools/lwsc3.c3` is a minimal HTTP/HTTPS client built on the wrapper's
-client API (`lws_client_connect_via_info` + `LCCSCF_USE_SSL`). It takes a
-URL, prints the response body, and aborts after 10 s via an lws timer:
+`tools/lwsc3.c3` is a ~30-line CLI: parse `argv`, call `lws::get`, print
+the body, exit non-zero on failure. It uses the API's defaults (10 s
+watchdog, up to 3 attempts):
 
 ```sh
 c3c build lwsc3

@@ -415,6 +415,30 @@ const int WSI_TOKEN_UPGRADE = 5;
 const int WSI_TOKEN_PROTOCOL = 12;
 const int WSI_TOKEN_HTTP_CONTENT_LENGTH = 27;
 const int WSI_TOKEN_HTTP_CONTENT_TYPE = 28;
+// Response-side headers (probe-verified against the homebrew build, see
+// the tokens comment above). Only macro-independent entries from the C
+// enum are listed; unknown/custom headers are not exposed by this API.
+const int WSI_TOKEN_HTTP_CACHE_CONTROL = 24;
+const int WSI_TOKEN_HTTP_DATE = 29;
+const int WSI_TOKEN_HTTP_ACCEPT_RANGES = 41;
+const int WSI_TOKEN_HTTP_AGE = 43;
+const int WSI_TOKEN_HTTP_ALLOW = 44;
+const int WSI_TOKEN_HTTP_CONTENT_DISPOSITION = 45;
+const int WSI_TOKEN_HTTP_CONTENT_ENCODING = 46;
+const int WSI_TOKEN_HTTP_CONTENT_LANGUAGE = 47;
+const int WSI_TOKEN_HTTP_CONTENT_LOCATION = 48;
+const int WSI_TOKEN_HTTP_CONTENT_RANGE = 49;
+const int WSI_TOKEN_HTTP_ETAG = 50;
+const int WSI_TOKEN_HTTP_EXPIRES = 52;
+const int WSI_TOKEN_HTTP_LAST_MODIFIED = 57;
+const int WSI_TOKEN_HTTP_LINK = 58;
+const int WSI_TOKEN_HTTP_LOCATION = 59;
+const int WSI_TOKEN_HTTP_REFRESH = 63;
+const int WSI_TOKEN_HTTP_RETRY_AFTER = 64;
+const int WSI_TOKEN_HTTP_SERVER = 65;
+const int WSI_TOKEN_HTTP_SET_COOKIE = 66;
+const int WSI_TOKEN_HTTP_VARY = 70;
+const int WSI_TOKEN_HTTP_WWW_AUTHENTICATE = 72;
 
 extern fn LwsContext* lws_create_context(ContextCreationInfo* info);
 extern fn void lws_context_destroy(LwsContext* context);
@@ -467,6 +491,7 @@ extern fn void _lws_context_info_defaults(ContextCreationInfo* info, char* ssp);
 
 extern fn int lws_http_client_read(Lws* wsi, char** buf, int* len);
 extern fn int lws_http_client_http_response(Lws* wsi);
+extern fn void lws_client_http_body_pending(Lws* wsi, int something_left_to_send);
 
 extern fn int lws_serve_http_file(Lws* wsi, char* file, char* content_type, char* other_headers, sz other_headers_len);
 extern fn int lws_http_transaction_completed(Lws* wsi);
