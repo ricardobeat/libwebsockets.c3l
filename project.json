@@ -5,9 +5,10 @@
   "targets": {
     "lwsc3": {
       "type" : "executable",
+      "opt" : "Os",
       "sources" : [ "src/**", "tools/lwsc3.c3" ],
       "linked-libraries" : [ "/opt/homebrew/lib/libwebsockets.a" ],
-      "link-args" : [ "-lssl", "-lcrypto" ]
+      "link-args" : [ "-lssl", "-lcrypto", "-Wl,-dead_strip", "-Wl,-why_load" ]
     },
     "libwebsockets-test": {
       "type" : "executable",

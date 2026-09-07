@@ -85,6 +85,19 @@ create/destroy smoke test) from the repo root:
 c3c test libwebsockets-test
 ```
 
+## Binary size
+
+`lwsc3` builds with size optimizations: `"opt": "Os"` codegen plus
+`-Wl,-dead_strip` and a final `strip`, yielding ~380 KB (down from ~1 MB
+with default settings). libwebsockets is huge (98 of ~125 archive members
+get pulled in even for a plain client), so most of the remainder is the
+library itself. Building a custom feature-minimal libwebsockets
+(`LWS_WITH_SECURE_STREAMS=OFF`, `LWS_WITH_HTTP3=OFF`, `LWS_WITH_UPNG=OFF`,
+`LWS_WITH_JPEG=OFF`, `LWS_WITH_LHP=OFF`, `LWS_WITH_STUB=OFF`, ...) can cut
+the C side by a further ~30%, but the C3 struct mirrors in
+`src/libwebsockets.c3i` are layout-verified against the homebrew build and
+would need re-probing, so that trade-off is left to the reader.
+
 ## lwsc3 — demo client
 
 `tools/lwsc3.c3` is a minimal HTTP/HTTPS client built on the wrapper's
