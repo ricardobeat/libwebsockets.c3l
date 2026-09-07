@@ -113,10 +113,10 @@ import lws;
 
 lws::Response? r = lws::get("https://example.com/");
 if (catch err = r) { io::printfn("request failed: %s", err); return; }
+defer r.free();                                  // released on every exit path
 
 io::printfn("status=%d body=%s", r.status, r.body);   // r.ok() for 2xx
 String ct = r.header("Content-Type");                 // "" if absent
-r.free();                                              // releases body/headers
 ```
 
 For options, configure a `Client` (zero values are sensible defaults):
@@ -133,7 +133,8 @@ Guarantees and limits:
   `retries` times (default 2) with `CONNECTION_ERROR`. Faults:
   `URL_ERROR`, `CONNECTION_ERROR`, `TIMEOUT`, `TRANSPORT_ERROR`.
 - Lifecycle is internal: each call creates and destroys its own lws
-  context. The only bookkeeping is `Response.free()`.
+  context. The only bookkeeping is releasing the response with
+  `Response.free()` (`defer r.free();` works nicely).
 - `Response.headers` captures the standard headers lws parses into its
   token table (about two dozen: content-type, content-length, date,
   location, server, set-cookie, ...). Unknown/custom `x-*` headers are
