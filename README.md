@@ -167,8 +167,5 @@ Synchronous HTTP/HTTPS client in `src/lws.c3`.
 
 ## Notes
 
-### About binary size and linking
-
-`lwsc3` builds with `"opt": "Os"` and `-Wl,-dead_strip` (yielding ~380 KB after `strip`, down from ~1 MB at default optimization). Most of the remaining size comes from `libwebsockets.a` itself, which pulls in roughly 98 of ~125 archive members even for a minimal client. Building a custom, feature-trimmed libwebsockets (disabling secure streams, HTTP/3, image decoders, etc.) can reduce the C footprint by ~30%, at the cost of re-probing the C3 struct mirrors in `src/libwebsockets.c3i` whenever conditional fields change.
-
-On macOS, `libwebsockets.a` is linked statically while OpenSSL (`libssl.dylib`, `libcrypto.dylib`) remains dynamically linked, matching how Homebrew builds `libwebsockets`.
+- **Binary size**: `lwsc3` builds with `"opt": "Os"` and `-Wl,-dead_strip` (~380 KB stripped, mostly from `libwebsockets.a`). A custom feature-trimmed libwebsockets build can reduce this further, but requires re-verifying the struct layouts in `src/libwebsockets.c3i`.
+- **Linking on macOS**: `libwebsockets.a` is linked statically while OpenSSL (`libssl.dylib`, `libcrypto.dylib`) stays dynamic, matching Homebrew's build.
