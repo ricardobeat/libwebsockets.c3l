@@ -2,7 +2,6 @@ module lwsc3_cli;
 
 import lws;
 import std::io;
-import libc;
 
 // lwsc3 — minimal HTTP/HTTPS CLI client built on module lws.
 // Usage: lwsc3 <url>  (e.g. lwsc3 https://example.com/index.html)
