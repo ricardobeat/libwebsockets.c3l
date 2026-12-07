@@ -91,14 +91,6 @@ fn int main()
 }
 ```
 
-### How to compile against the library
-
-Pass the parent directory containing `libwebsockets.c3l` to `--libdir`:
-
-```sh
-c3c compile myapp.c3 --lib libwebsockets --libdir /path/to/parent-dir
-```
-
 ### How to run the test suite
 
 From the repository root:
