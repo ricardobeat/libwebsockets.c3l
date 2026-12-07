@@ -126,10 +126,12 @@ typedef Lws = void;      // alias Wsi
 typedef Context = void;  // alias LwsContext
 typedef Vhost = void;    // alias LwsVhost
 
-// C struct mirrors (sizes: 56 / 1000 / 288 bytes)
+// C struct mirrors (sizes: 56 / 1000 / 288 / 24 / 128 bytes)
 struct Protocols { ... }
 struct ContextCreationInfo { ... }
 struct ClientConnectInfo { ... }
+struct Extension { ... }
+struct HttpMount { ... }
 
 // Constants, enums, and bitstructs
 const int LWS_PRE = 16;

@@ -13,6 +13,7 @@ alias LwsContext = Context;
 alias LwsVhost = Vhost;
 
 alias CallbackFn = fn int(Lws* wsi, CallbackReason reason, void* user, void* in_, sz len);
+alias ExtensionCallbackFn = fn int(Context* context, Extension* ext, Lws* wsi, ExtensionCallbackReason reason, void* user, void* in_, sz len);
 alias LogEmitFn = fn void(LogLevel level, ZString line);
 
 // Protocol arrays passed to ContextCreationInfo.protocols must be terminated
@@ -28,18 +29,75 @@ struct Protocols
     sz tx_packet_size;
 }
 
+// Extension arrays passed to ContextCreationInfo.extensions or
+// ClientConnectInfo.client_exts must be terminated by an entry with a null callback.
+struct Extension
+{
+    ZString name;
+    ExtensionCallbackFn callback;
+    ZString client_offer;
+}
+
+constdef MountProtocol : char
+{
+    HTTP = 0,
+    HTTPS = 1,
+    FILE = 2,
+    CGI = 3,
+    REDIR_HTTP = 4,
+    REDIR_HTTPS = 5,
+    CALLBACK = 6,
+    NO_MOUNT = 7,
+    CONNECT = 8,
+}
+
+bitstruct HttpMountFlags : char
+{
+    bool cache_reusable : 0;
+    bool cache_revalidate : 1;
+    bool cache_intermediaries : 2;
+    bool cache_no : 3;
+    bool exact_match : 4;
+    bool append_path : 5;
+    bool no_ws_upgrades : 6;
+}
+
+struct HttpMount
+{
+    HttpMount* mount_next;
+    ZString mountpoint;
+    ZString origin;
+    ZString def;
+    ZString protocol;
+    void* cgienv;
+    void* extra_mimetypes;
+    void* interpret;
+    int cgi_timeout;
+    int cache_max_age;
+    uint auth_mask;
+    HttpMountFlags flags;
+    MountProtocol origin_protocol;
+    char mountpoint_len;
+    ZString basic_auth_login_file;
+    ZString cgi_chroot_path;
+    ZString cgi_wd;
+    void* headers;
+    uint keepalive_timeout;
+    ulong max_http_body_size;
+}
+
 struct ContextCreationInfo
 {
     ZString iface;
     Protocols* protocols;
-    void* extensions;
+    Extension* extensions;
     void* token_limits;
     ZString http_proxy_address;
     void* headers;
     void* reject_service_keywords;
     void* pvo;
     ZString log_filepath;
-    void* mounts;
+    HttpMount* mounts;
     ZString server_string;
     ZString error_document_404;
     int port;
@@ -188,7 +246,7 @@ struct ClientConnectInfo
     ZString protocol;
     int ietf_version_or_minus_one;
     void* userdata;
-    void* client_exts;
+    Extension* client_exts;
     ZString method;
     Lws* parent_wsi;
     ZString uri_replace_from;
@@ -329,6 +387,20 @@ constdef CallbackReason : int
     QT_CLIENT_RECEIVE = 218,
     CLIENT_ESTABLISHED_EARLY = 219,
     USER = 1000,
+}
+
+constdef ExtensionCallbackReason : int
+{
+    CONSTRUCT = 4,
+    CLIENT_CONSTRUCT = 5,
+    DESTROY = 8,
+    PACKET_TX_PRESEND = 12,
+    PAYLOAD_TX = 21,
+    PAYLOAD_RX = 22,
+    OPTION_DEFAULT = 23,
+    OPTION_SET = 24,
+    OPTION_CONFIRM = 25,
+    NAMED_OPTION_SET = 26,
 }
 
 constdef WriteProtocol : inline int
@@ -532,9 +604,11 @@ extern fn void emit_syslog(LogLevel level, ZString line) @cname("lwsl_emit_syslo
 extern fn void emit_stderr(LogLevel level, ZString line) @cname("lwsl_emit_stderr");
 extern fn void emit_stderr_notimestamp(LogLevel level, ZString line) @cname("lwsl_emit_stderr_notimestamp");
 
-// WebSocket framing & timers
+// WebSocket framing, extensions & timers
 extern fn int is_final_fragment(Lws* wsi) @cname("lws_is_final_fragment");
 extern fn int is_first_fragment(Lws* wsi) @cname("lws_is_first_fragment");
+extern fn int extension_callback_pm_deflate(Context* context, Extension* ext, Lws* wsi, ExtensionCallbackReason reason, void* user, void* in_, sz len) @cname("lws_extension_callback_pm_deflate");
+extern fn int set_extension_option(Lws* wsi, ZString ext_name, ZString opt_name, ZString opt_val) @cname("lws_set_extension_option");
 extern fn void set_timer_usecs(Lws* wsi, long usecs) @cname("lws_set_timer_usecs");
 extern fn void validity_confirmed(Lws* wsi) @cname("lws_validity_confirmed");
 

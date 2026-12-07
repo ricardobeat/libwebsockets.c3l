@@ -5,9 +5,13 @@ fn void test_struct_sizes_match_c() @test
     ContextCreationInfo info = {};
     Protocols prot = {};
     ClientConnectInfo cli = {};
+    Extension ext = {};
+    HttpMount mount = {};
     assert(@sizeof(info) == 1000, "ContextCreationInfo layout drifted from C");
     assert(@sizeof(prot) == 56, "Protocols layout drifted from C");
     assert(@sizeof(cli) == 288, "ClientConnectInfo layout drifted from C");
+    assert(@sizeof(ext) == 24, "Extension layout drifted from C");
+    assert(@sizeof(mount) == 128, "HttpMount layout drifted from C");
 }
 
 fn void test_lws_pre_constant() @test
