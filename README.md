@@ -142,7 +142,7 @@ bitstruct ClientSslFlags : int { bool use_ssl : 0; ... }
 bitstruct LogLevel : int { bool err : 0; bool warn : 1; bool notice : 2; ... }
 
 // Core functions (mapped via @cname("lws_...") without the lws_ prefix)
-fn void context_info_defaults(ContextCreationInfo* info);
+extern fn void context_info_defaults(ContextCreationInfo* info, ZString sspol = null);
 extern fn Context* create_context(ContextCreationInfo* info);
 extern fn void context_destroy(Context* context);
 extern fn int service(Context* context, int timeout_ms);

@@ -538,7 +538,7 @@ extern fn int is_first_fragment(Lws* wsi) @cname("lws_is_first_fragment");
 extern fn void set_timer_usecs(Lws* wsi, long usecs) @cname("lws_set_timer_usecs");
 extern fn void validity_confirmed(Lws* wsi) @cname("lws_validity_confirmed");
 
-extern fn void _context_info_defaults(ContextCreationInfo* info, ZString ssp) @cname("_lws_context_info_defaults");
+extern fn void context_info_defaults(ContextCreationInfo* info, ZString sspol = null) @cname("_lws_context_info_defaults");
 
 // HTTP client & server
 extern fn int http_client_read(Lws* wsi, char** buf, int* len) @cname("lws_http_client_read");
