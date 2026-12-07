@@ -9,11 +9,6 @@ For the raw C API, the [libwebsockets C API documentation](https://libwebsockets
 
 - **libwebsockets** with headers (e.g., `brew install libwebsockets`).
 - **OpenSSL** (e.g., `brew install openssl@3`).
-- Platform link configuration in `manifest.json`:
-  - `macos-aarch64`: `/opt/homebrew/lib/libwebsockets.a` with `-lssl -lcrypto -framework CoreFoundation -framework SystemConfiguration`.
-  - `macos-x64`: `/usr/local/lib/libwebsockets.a` with the same flags.
-  - `linux-x64` / `linux-aarch64`: `libwebsockets` with `-lssl -lcrypto`.
-  - Adjust `manifest.json` if your installation lives elsewhere.
 
 ---
 
