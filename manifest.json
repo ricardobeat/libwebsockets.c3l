@@ -1,7 +1,7 @@
 {
+  "version" : "0.1.0",
   "provides" : "libwebsockets",
   "sources" : [ "src/**" ],
-  "linklib-dir" : "linked-libs",
   "targets" : {
     "android-aarch64" : {
       // Extra flags to the linker for this target:
