@@ -1,65 +1,126 @@
 # libwebsockets.c3
 
-C3 language wrapper around [libwebsockets](https://libwebsockets.org) (C library, version 5.x).
-Thin, 1:1 extern bindings: the [C API docs](https://libwebsockets.org/lws-api-doc/html/) remain the reference.
+C3 bindings and a synchronous HTTP/HTTPS client for [libwebsockets](https://libwebsockets.org) (C library, version 5.x).
+For the raw C API, the [libwebsockets C API documentation](https://libwebsockets.org/lws-api-doc/html/) is the authoritative reference.
 
-## What's provided
-
-- `module libwebsockets` with extern declarations for the core API:
-  contexts/vhosts (`lws_create_context`, `lws_create_vhost`, ...),
-  service loop (`lws_service`), websocket I/O (`lws_write`,
-  `lws_callback_on_writable`, ...), client connections
-  (`lws_client_connect_via_info`), HTTP helpers, logging, base64, misc.
-- Struct mirrors of `lws_protocols`, `lws_context_creation_info`,
-  `lws_client_connect_info` with layout verified against the installed C
-  library (sizes 56 / 1000 / 288 bytes on arm64 macOS, libwebsockets 5.1.0).
-- Constants as module consts: callback reasons (`CB_*`), write protocols
-  (`WRITE_*`), close statuses (`CLOSE_STATUS_*`), server options
-  (`SERVER_OPTION_*`), client flags (`LCCSCF_*`), log levels (`LLL_*`).
-- `context_info_defaults(&info)` — safe wrapper around
-  `lws_context_info_defaults` that passes the `ssp` argument as `null`.
-- `module lws` — a small synchronous HTTP/HTTPS client with a
-  requests/httpx-style API (`lws::get`, `lws::post`, `lws::Client`,
-  `lws::Response`), described below.
-
-Opaque C handles (`lws`, `lws_context`, `lws_vhost`) are exposed as the
-aliases `Lws`, `Context` and `Vhost`.
+---
 
 ## Requirements
 
-- A libwebsockets installation with its headers (e.g. `brew install libwebsockets`).
-- OpenSSL (libwebsockets links against it): `brew install openssl@3`.
-- The manifest links the static archive `/opt/homebrew/lib/libwebsockets.a`
-  on macOS and plain `libwebsockets` on Linux, with `-lssl -lcrypto`.
-  Adjust `manifest.json` if your installation lives elsewhere.
+- **libwebsockets** with headers (e.g., `brew install libwebsockets`).
+- **OpenSSL** (e.g., `brew install openssl@3`).
+- Platform link configuration in `manifest.json`:
+  - `macos-aarch64`: `/opt/homebrew/lib/libwebsockets.a` with `-lssl -lcrypto -framework CoreFoundation -framework SystemConfiguration`.
+  - `macos-x64`: `/usr/local/lib/libwebsockets.a` with the same flags.
+  - `linux-x64` / `linux-aarch64`: `libwebsockets` with `-lssl -lcrypto`.
+  - Adjust `manifest.json` if your installation lives elsewhere.
 
-## Usage
+---
+
+## Reference
+
+### `module libwebsockets`
+
+Thin 1:1 extern bindings for the core C API in `src/libwebsockets.c3i` and `src/context_info.c3`:
+
+- **Opaque handles**: `Lws` (`Wsi`), `Context` (`LwsContext`), `Vhost` (`LwsVhost`).
+- **Struct mirrors**: `Protocols`, `ContextCreationInfo`, `ClientConnectInfo` — layout-verified against Homebrew's libwebsockets 5.1.0 on arm64 macOS (sizes: 56 / 1000 / 288 bytes).
+- **Constants**: `LWS_PRE`, callback reasons (`CB_*`), write protocols (`WRITE_*`), close statuses (`CLOSE_STATUS_*`), server options (`SERVER_OPTION_*`), client flags (`LCCSCF_*`), log levels (`LLL_*`), and verified header tokens (`WSI_TOKEN_*`).
+- **Functions**: contexts and vhosts (`lws_create_context`, `lws_create_vhost`, ...), service loop (`lws_service`, `lws_cancel_service`), I/O (`lws_write`, `lws_callback_on_writable`, ...), client connections (`lws_client_connect_via_info`), HTTP helpers, logging, and base64.
+- **`context_info_defaults(ContextCreationInfo* info)`**: calls `_lws_context_info_defaults(info, null)`.
+
+#### Constraints
+
+- Struct field order must match the installed C headers. If linking against a custom build of libwebsockets, re-verify struct sizes and offsets with a C probe.
+- Every transmit buffer passed to `lws_write` must reserve `LWS_PRE` (16) bytes before the payload.
+- Arrays passed to `ContextCreationInfo.protocols` must be terminated by an entry with a `null` callback.
+- Callbacks execute on the service thread; return a non-zero value from a callback to close the connection.
+- `lws_service` ignores `timeout_ms` since libwebsockets 3.2 and blocks until an event arrives. In multi-threaded setups, call `lws_cancel_service()` from worker threads to wake the service loop.
+
+### `module lws`
+
+Synchronous HTTP/HTTPS client in `src/lws.c3`.
+
+- **Functions**:
+  - `lws::get(String url) -> Response?` — sends a GET request with default `Client` settings.
+  - `lws::post(String url, String body) -> Response?` — sends a POST request with `Content-Type: application/octet-stream` and default `Client` settings.
+- **`Client` struct**:
+  - `timeout_secs` (`uint`): per-request watchdog timeout in seconds (`0` uses `DEFAULT_TIMEOUT_SECS`, 10 s).
+  - `retries` (`uint`): connection retries after the initial attempt (`0` uses `DEFAULT_RETRIES`, 2; retries cannot be disabled via `0`).
+  - `user_agent` (`String`): `User-Agent` header value (empty uses `DEFAULT_USER_AGENT`, `"lwsc3"`).
+  - Methods: `Client.get(String url) -> Response?`, `Client.post(String url, String body) -> Response?`.
+- **`Response` struct**:
+  - Fields: `int status`, `String headers`, `String body`.
+  - `Response.ok() -> bool`: returns `true` for 2xx status codes.
+  - `Response.header(String name) -> String`: ASCII case-insensitive lookup; returns `""` if absent or not in `RESPONSE_HEADERS`.
+  - `Response.free()`: frees `headers` and `body` and zeroes both slices; safe to call on a zero-initialized `Response` or more than once.
+- **Faults**: `URL_ERROR`, `CONNECTION_ERROR`, `TIMEOUT`, `TRANSPORT_ERROR`.
+- **Behavior and limits**:
+  - Each request creates and destroys its own libwebsockets context. Callers must call `Response.free()` to release response buffers.
+  - Only connection failures (`CONNECTION_ERROR`) are retried; `TIMEOUT` and `TRANSPORT_ERROR` are not retried.
+  - `Response.headers` captures only the standard headers listed in `RESPONSE_HEADERS`; unknown/custom headers are omitted.
+  - 3xx redirects are returned as-is; automatic redirect following is not implemented.
+
+---
+
+## How-to guides
+
+### How to make an HTTP request with `module lws`
+
+For a one-shot GET request with default settings:
+
+```c3
+import lws;
+import std::io;
+
+lws::Response? r = lws::get("https://example.com/");
+if (catch err = r) { io::printfn("request failed: %s", err); return; }
+defer r.free();
+
+io::printfn("status=%d ok=%s body=%s", r.status, r.ok(), r.body);
+String ct = r.header("Content-Type");
+```
+
+To customize timeouts, retries, or `User-Agent`, initialize a `Client`:
+
+```c3
+lws::Client c = { .timeout_secs = 20, .retries = 3, .user_agent = "my-app" };
+lws::Response? r = c.post("https://example.com/api", "payload");
+if (catch err = r) { io::printfn("request failed: %s", err); return; }
+defer r.free();
+```
+
+### How to write a WebSocket server with `module libwebsockets`
 
 ```c3
 module myapp;
 import libwebsockets;
 import std::io;
 
+const sz MAX_PAYLOAD = 2048;
+
 fn int echo_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reason,
                      void* user, void* in_, sz len)
 {
     switch (reason) {
         case libwebsockets::CB_RECEIVE: {
-            // every tx buffer needs LWS_PRE bytes of headroom
-            char[libwebsockets::LWS_PRE + 1024] buf;
+            if (len > MAX_PAYLOAD) return -1;
+            char[libwebsockets::LWS_PRE + MAX_PAYLOAD] buf;
             mem::copy((char*)&buf[libwebsockets::LWS_PRE], in_, len);
             libwebsockets::lws_write(wsi, (char*)&buf[libwebsockets::LWS_PRE],
                                      len, libwebsockets::WRITE_TEXT);
         }
-        case libwebsockets::CB_CLOSED: io::printn("client gone");
-        default: break;
+        case libwebsockets::CB_CLOSED:
+            io::printn("client disconnected");
+        default:
+            break;
     }
     return 0;
 }
 
 libwebsockets::Protocols[2] protocols = {
     { .name = "echo", .callback = &echo_callback,
-      .per_session_data_size = 0, .rx_buffer_size = 2048 },
+      .per_session_data_size = 0, .rx_buffer_size = MAX_PAYLOAD },
     { .name = null, .callback = null },
 };
 
@@ -71,116 +132,57 @@ fn int main()
     info.iface = "127.0.0.1";
     info.protocols = &protocols[0];
     libwebsockets::Context* ctx = libwebsockets::lws_create_context(&info);
-    while (true) libwebsockets::lws_service(ctx, 50);
+    if (ctx == null) return 1;
+    while (true) libwebsockets::lws_service(ctx, 0);
 }
 ```
 
-Build an app against the library:
+### How to compile against the library
+
+Pass the parent directory containing `libwebsockets.c3l` to `--libdir`:
 
 ```sh
-c3c compile myapp.c3 --lib libwebsockets --libdir /path/to/libwebsockets.c3l
+c3c compile myapp.c3 --lib libwebsockets --libdir /path/to/parent-dir
 ```
 
-Run the library's unit tests (wrapper smoke tests plus `lws::` integration
-tests against a loopback server: GET/POST round-trips, connection errors,
-and timeout) from the repo root:
+### How to run the test suite
+
+From the repository root:
 
 ```sh
 c3c test libwebsockets-test
 ```
 
-## Binary size
+### How to build and run the `lwsc3` CLI
 
-`lwsc3` builds with size optimizations: `"opt": "Os"` codegen plus
-`-Wl,-dead_strip` and a final `strip`, yielding ~380 KB (down from ~1 MB
-with default settings). libwebsockets is huge (98 of ~125 archive members
-get pulled in even for a plain client), so most of the remainder is the
-library itself. Building a custom feature-minimal libwebsockets
-(`LWS_WITH_SECURE_STREAMS=OFF`, `LWS_WITH_HTTP3=OFF`, `LWS_WITH_UPNG=OFF`,
-`LWS_WITH_JPEG=OFF`, `LWS_WITH_LHP=OFF`, `LWS_WITH_STUB=OFF`, ...) can cut
-the C side by a further ~30%, but the C3 struct mirrors in
-`src/libwebsockets.c3i` are layout-verified against the homebrew build and
-would need re-probing, so that trade-off is left to the reader.
-
-## HTTP client API (`module lws`)
-
-`src/lws.c3` wraps the raw client plumbing (context, connection, event
-loop, watchdog, header/body capture) into a small requests-style API. A
-one-shot request is a single call:
-
-```c3
-import lws;
-
-lws::Response? r = lws::get("https://example.com/");
-if (catch err = r) { io::printfn("request failed: %s", err); return; }
-defer r.free();                                  // released on every exit path
-
-io::printfn("status=%d body=%s", r.status, r.body);   // r.ok() for 2xx
-String ct = r.header("Content-Type");                 // "" if absent
-```
-
-For options, configure a `Client` (zero values are sensible defaults):
-
-```c3
-lws::Client c = { .timeout_secs = 20, .retries = 3, .user_agent = "my-app" };
-lws::Response? r = c.post("https://example.com/api", "payload");
-```
-
-Guarantees and limits:
-
-- Every request is bounded: a watchdog timer aborts after `timeout_secs`
-  (default 10 s) with `TIMEOUT`; connection failures retry up to
-  `retries` times (default 2) with `CONNECTION_ERROR`. Faults:
-  `URL_ERROR`, `CONNECTION_ERROR`, `TIMEOUT`, `TRANSPORT_ERROR`.
-- Lifecycle is internal: each call creates and destroys its own lws
-  context. The only bookkeeping is releasing the response with
-  `Response.free()` (`defer r.free();` works nicely).
-- `Response.headers` captures the standard headers lws parses into its
-  token table (about two dozen: content-type, content-length, date,
-  location, server, set-cookie, ...). Unknown/custom `x-*` headers are
-  not exposed by libwebsockets' client API.
-- Redirects are returned as their 3xx status; automatic following is not
-  implemented yet.
-
-## lwsc3 — demo client
-
-`tools/lwsc3.c3` is a ~30-line CLI: parse `argv`, call `lws::get`, print
-the body, exit non-zero on failure. It uses the API's defaults (10 s
-watchdog, up to 3 attempts):
+`tools/lwsc3.c3` fetches a URL using `lws::get`, prints the response body to stdout, and exits `1` on request error or non-2xx HTTP status:
 
 ```sh
 c3c build lwsc3
-./lwsc3 https://example.com/          # prints the body
-./lwsc3 http://example.com/           # plain http works too
+./out/lwsc3 https://example.com/
+./out/lwsc3 http://example.com/
 ```
 
-## Example
+### How to run the WebSocket echo example
 
-A working WebSocket echo server (binds loopback only) lives in
-`examples/echo_server.c3`:
+`examples/echo_server.c3` starts a loopback-only WebSocket echo server on `127.0.0.1:9001`:
 
 ```sh
 c3c compile-run examples/echo_server.c3 --lib libwebsockets --libdir ..
-# test from another terminal, e.g. with websocat:
-#   websocat ws://127.0.0.1:9001 --protocol echo
 ```
 
-## Notes and gotchas
+Connect from another terminal (for example, with `websocat`):
 
-- Struct field order must match the C headers exactly; the C library has
-  build-dependent conditional fields. The mirrors here match the stock
-  homebrew build (`brew install libwebsockets`). If you link against a
-  differently-configured build, re-check sizes with a C `offsetof` probe.
-- lws requires `LWS_PRE` (16) spare bytes before the payload in every
-  buffer passed to `lws_write` / `lws_write`-family functions.
-- The protocol array passed to `info.protocols` must be terminated by an
-  entry with a `null` callback.
-- Callbacks run on the lws service thread; return non-zero from a callback
-  to close the connection.
-- `lws_service` ignores its `timeout_ms` argument since lws 3.2 and sleeps
-  until an event is queued. In multi-threaded setups, other threads must
-  wake the service loop with `lws_cancel_service()` when they produce no
-  further events (the test suite does exactly this).
-- The static archive is linked in full-symbol resolution mode, but OpenSSL
-  stays dynamic (it links `libssl.dylib`/`libcrypto.dylib`) since homebrew's
-  libwebsockets was built against dynamic OpenSSL.
+```sh
+websocat ws://127.0.0.1:9001 --protocol echo
+```
+
+---
+
+## Explanation
+
+### About binary size and linking
+
+`lwsc3` builds with `"opt": "Os"` and `-Wl,-dead_strip` (yielding ~380 KB after `strip`, down from ~1 MB at default optimization). Most of the remaining size comes from `libwebsockets.a` itself, which pulls in roughly 98 of ~125 archive members even for a minimal client. Building a custom, feature-trimmed libwebsockets (disabling secure streams, HTTP/3, image decoders, etc.) can reduce the C footprint by ~30%, at the cost of re-probing the C3 struct mirrors in `src/libwebsockets.c3i` whenever conditional fields change.
+
+On macOS, `libwebsockets.a` is linked statically while OpenSSL (`libssl.dylib`, `libcrypto.dylib`) remains dynamically linked, matching how Homebrew builds `libwebsockets`.
