@@ -12,7 +12,7 @@ Thin, 1:1 extern bindings: the [C API docs](https://libwebsockets.org/lws-api-do
   (`lws_client_connect_via_info`), HTTP helpers, logging, base64, misc.
 - Struct mirrors of `lws_protocols`, `lws_context_creation_info`,
   `lws_client_connect_info` with layout verified against the installed C
-  library (sizes 56 / 880 / 264 bytes on arm64 macOS).
+  library (sizes 56 / 1000 / 288 bytes on arm64 macOS, libwebsockets 5.1.0).
 - Constants as module consts: callback reasons (`CB_*`), write protocols
   (`WRITE_*`), close statuses (`CLOSE_STATUS_*`), server options
   (`SERVER_OPTION_*`), client flags (`LCCSCF_*`), log levels (`LLL_*`).

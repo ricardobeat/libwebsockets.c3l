@@ -61,7 +61,7 @@
     },
     "macos-aarch64" : {
       // Extra flags to the linker for this target:
-      "link-args" : [ "-lssl", "-lcrypto" ],
+      "link-args" : [ "-lssl", "-lcrypto", "-framework", "CoreFoundation", "-framework", "SystemConfiguration" ],
       // C3 libraries this target depends on:
       "dependencies" : [],
       // The external libraries to link for this target:
@@ -69,11 +69,11 @@
     },
     "macos-x64" : {
       // Extra flags to the linker for this target:
-      "link-args" : [ "-lssl", "-lcrypto" ],
+      "link-args" : [ "-lssl", "-lcrypto", "-framework", "CoreFoundation", "-framework", "SystemConfiguration" ],
       // C3 libraries this target depends on:
       "dependencies" : [],
       // The external libraries to link for this target:
-      "linked-libraries" : [ "/opt/homebrew/lib/libwebsockets.a" ]
+      "linked-libraries" : [ "/usr/local/lib/libwebsockets.a" ]
     },
     "netbsd-aarch64" : {
       // Extra flags to the linker for this target:

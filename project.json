@@ -8,14 +8,14 @@
       "opt" : "Os",
       "sources" : [ "src/**", "tools/lwsc3.c3" ],
       "linked-libraries" : [ "/opt/homebrew/lib/libwebsockets.a" ],
-      "link-args" : [ "-lssl", "-lcrypto", "-Wl,-dead_strip", "-Wl,-why_load" ]
+      "link-args" : [ "-lssl", "-lcrypto", "-framework", "CoreFoundation", "-framework", "SystemConfiguration", "-Wl,-dead_strip" ]
     },
     "libwebsockets-test": {
       "type" : "executable",
       "sources" : [ "src/**", "tests/**" ],
       // Static libwebsockets + OpenSSL, matching the library manifest.
       "linked-libraries" : [ "/opt/homebrew/lib/libwebsockets.a" ],
-      "link-args" : [ "-lssl", "-lcrypto" ]
+      "link-args" : [ "-lssl", "-lcrypto", "-framework", "CoreFoundation", "-framework", "SystemConfiguration" ]
     }
   }
 }

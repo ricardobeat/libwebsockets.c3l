@@ -58,6 +58,7 @@ struct ContextCreationInfo {
     char* ssl_cipher_list;
     char* tls_ciphers_iana;
     char* ecdh_curve;
+    char* client_ecdh_curve;
     char* tls1_3_plus_cipher_list;
     void* server_ssl_cert_mem;
     void* server_ssl_private_key_mem;
@@ -141,12 +142,17 @@ struct ContextCreationInfo {
     ulong http_nsc_heap_max_footprint;
     ulong http_nsc_heap_max_items;
     ulong http_nsc_heap_max_payload;
+    char* dlo_asset_cache_dir;
+    ulong dlo_asset_cache_max_footprint;
+    char** async_dns_servers;
     int default_loglevel;
     int vh_listen_sockfd;
     char* wol_if;
     char* lws_stub;
     int argc;
     char** argv;
+    char client_ssl_ctx_unshared;
+    uint http_response_stall_secs;
     uint quic_mtu;
     void* quic_tx_credit_cb;
     void* quic_cc_ops;
@@ -154,6 +160,20 @@ struct ContextCreationInfo {
     uint quic_initial_cwnd;
     uint quic_0rtt_max_size;
     ulong max_http_body_size;
+    void* io_ops;
+    void* plugins;
+    char* ss_proxy_perms;
+    uint tls_cert_grace_secs;
+    char* tls_passthrough;
+    char tls_passthrough_proxy_v2;
+    char* proxy_v2_trusted;
+    uint quic_max_idle_timeout_ms;
+    uint max_http_header_pool_per_mux;
+    uint http_body_min_rate;
+    ushort http_body_grace_secs;
+    ushort mux_reset_limit;
+    ushort mux_reset_window_secs;
+    char ss_proxy_tcp_allow_remote;
     void*[1] _unused;
 }
 
@@ -193,6 +213,9 @@ struct ClientConnectInfo {
     char allow_reserved_bits;
     char allow_unknown_opcode;
     char disable_h3_fallback;
+    void* transport;
+    void* transport_opaque;
+    int transport_fd;
     void*[3] _unused;
 }
 
@@ -367,7 +390,7 @@ const ulong SERVER_OPTION_RCU_IPC = 1 << 27;
 const ulong SERVER_OPTION_FAULT_INJECTION = 1 << 28;
 const ulong SERVER_OPTION_ADOPT_APPLY_LISTEN_ACCEPT_CONFIG = 1 << 29;
 const ulong SERVER_OPTION_HTTP_MONITORED_HEADER = 1 << 30;
-const ulong SERVER_OPTION_DISABLE_TLS_SESSION_CACHE = 1 << 31;
+const ulong SERVER_OPTION_DISABLE_TLS_SESSION_CACHE = 1ul << 31;
 const ulong SERVER_OPTION_VERIFY_HOSTNAME = 1ul << 32;
 
 const int LCCSCF_USE_SSL = 1;
