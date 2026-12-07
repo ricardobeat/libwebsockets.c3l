@@ -234,7 +234,6 @@ fn void test_api_post_body() @test
     assert(!g_last_failed, "exchange failed");
     assert(g_last_status == 200, "expected 200");
     assert(g_last_body_len == "post ack".len, "body length mismatch");
-    // the server must have seen the POST payload
     assert(g_req_body_len == "ping=42".len, "server body length mismatch");
     assert(g_req_body_len > 0 &&
            ((String)g_req_body[..g_req_body_len - 1]).starts_with("ping=42"),

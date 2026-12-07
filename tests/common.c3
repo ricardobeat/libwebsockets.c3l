@@ -53,10 +53,10 @@ fn void stop_server(Server* server)
     server.ctx = null;
 }
 
-// Drive the event loop until the worker thread marks itself done.
-// lws_service sleeps until an event is queued (its timeout_ms is ignored
-// since lws 3.2); the worker calls lws_cancel_service when finished, so
-// this loop cannot oversleep. Cap the iterations as belt-and-braces.
+// Drives the event loop until the worker thread marks itself done.
+// lws_service blocks until an event is queued (timeout_ms is ignored since
+// lws 3.2); the worker calls lws_cancel_service when finished. max_iterations
+// bounds the loop if the worker never signals completion.
 fn void run_until_client_done(Server* server, int max_iterations)
 {
     client_done.store(false);
@@ -89,10 +89,9 @@ fn int echo_ws_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason r
 
 // ---- raw HTTP client (loopback only) ----
 //
-// Worker-thread design. The worker performs no allocations through the
-// shared (tracking) allocator: its temp pool is backed by LIBC_ALLOCATOR
-// (plain malloc, thread-safe). Every socket operation is time-bounded
-// (10 s total exchange), so a stuck server can never hang the suite.
+// Runs on a worker thread with a thread-local temp pool backed by
+// LIBC_ALLOCATOR (thread-safe malloc) to avoid touching the shared tracking
+// allocator. Every socket operation is bounded by CLIENT_TIMEOUT_MS.
 
 const long CLIENT_TIMEOUT_MS = 10000;
 
@@ -112,8 +111,6 @@ struct HttpClientJob
 
 fn int http_job_thread(void* arg)
 {
-    // Backed arena from plain malloc: scoped, mark/reset memory that never
-    // touches the shared (tracking) allocator. The temp pool rides on top.
     BackedArenaAllocator* arena = allocators::new_backed_allocator(1 << 20, &std::core::mem::allocators::LIBC_ALLOCATOR)!!;
     defer arena.destroy();
     @pool_init((Allocator)arena, 1 << 20)
@@ -148,7 +145,7 @@ fn void http_job_inner(HttpClientJob* job)
 
     if (catch err = sock.write(job.request[..job.request_len])) { job.failed = true; job.stage = 2; }
 
-    // bounded exchange: poll the socket, never block longer than the deadline
+    // Poll until EOF or CLIENT_TIMEOUT_MS elapses.
     time::Time start = time::now();
     while (!job.failed && job.response_len < job.response.len)
     {
@@ -178,7 +175,7 @@ fn void finish_job(HttpClientJob* job)
     client_done.store(true);
 }
 
-// locate the header/body split and parse the status line
+// Locates the header/body boundary and parses the HTTP status code.
 fn void HttpClientJob.parse(&self)
 {
     if (self.response_len == 0) { self.failed = true; return; }

@@ -1,5 +1,6 @@
 module libwebsockets;
 
+// Required headroom in bytes before the payload in buffers passed to lws_write.
 const int LWS_PRE = 16;
 
 alias Lws = void;
@@ -17,6 +18,8 @@ alias CloseStatus = int;
 alias CallbackFn = fn int(Lws* wsi, CallbackReason reason, void* user, void* in_, sz len);
 alias LogEmitFn = fn void(int level, char* line);
 
+// Protocol arrays passed to ContextCreationInfo.protocols must be terminated
+// by an entry with a null callback.
 struct Protocols {
     char* name;
     CallbackFn callback;
@@ -403,9 +406,8 @@ const int LLL_CLIENT = 1 << 8;
 const int LLL_LATENCY = 1 << 9;
 const int LLL_USER = 1 << 10;
 
-// Values for enum lws_token_indexes as compiled in the homebrew build.
-// Token numbering is build-conditional, so only include tokens verified
-// against the installed library (via offsetof-style C probe).
+// Values for enum lws_token_indexes verified against the stock homebrew build.
+// Token numbering is build-conditional; unknown/custom headers are not exposed.
 const int WSI_TOKEN_GET_URI = 0;
 const int WSI_TOKEN_POST_URI = 1;
 const int WSI_TOKEN_OPTIONS_URI = 2;
@@ -415,9 +417,6 @@ const int WSI_TOKEN_UPGRADE = 5;
 const int WSI_TOKEN_PROTOCOL = 12;
 const int WSI_TOKEN_HTTP_CONTENT_LENGTH = 27;
 const int WSI_TOKEN_HTTP_CONTENT_TYPE = 28;
-// Response-side headers (probe-verified against the homebrew build, see
-// the tokens comment above). Only macro-independent entries from the C
-// enum are listed; unknown/custom headers are not exposed by this API.
 const int WSI_TOKEN_HTTP_CACHE_CONTROL = 24;
 const int WSI_TOKEN_HTTP_DATE = 29;
 const int WSI_TOKEN_HTTP_ACCEPT_RANGES = 41;
@@ -445,6 +444,8 @@ extern fn void lws_context_destroy(LwsContext* context);
 extern fn LwsVhost* lws_create_vhost(LwsContext* context, ContextCreationInfo* info);
 extern fn void lws_vhost_destroy(LwsVhost* vhost);
 
+// Services pending events. Since lws 3.2, timeout_ms is ignored and the call
+// blocks until an event arrives or lws_cancel_service() is called.
 extern fn int lws_service(LwsContext* context, int timeout_ms);
 extern fn int lws_service_tsi(LwsContext* context, int timeout_ms, int tsi);
 extern fn void lws_cancel_service_pt(Lws* wsi);

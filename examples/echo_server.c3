@@ -5,7 +5,7 @@ import std::io;
 
 const int ECHO_PORT = 9001;
 
-// Require libwebsockets::LWS_PRE bytes of headroom before the payload in every tx buffer.
+// Every transmit buffer passed to lws_write must reserve LWS_PRE bytes before the payload.
 const int TX_BUF_SIZE = libwebsockets::LWS_PRE + 1024;
 
 fn int echo_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reason, void* user, void* in_, sz len)
@@ -15,7 +15,7 @@ fn int echo_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reas
         case libwebsockets::CB_ESTABLISHED:
             io::printn("echo: client connected");
         case libwebsockets::CB_RECEIVE: {
-            char[libwebsockets::LWS_PRE + 1024] buf;
+            char[TX_BUF_SIZE] buf;
             mem::copy((char*)&buf[libwebsockets::LWS_PRE], in_, len);
             int n = libwebsockets::lws_write(wsi, (char*)&buf[libwebsockets::LWS_PRE], len, libwebsockets::WRITE_TEXT);
             if (n < 0) {
@@ -57,7 +57,8 @@ fn int main()
 
     io::printf("echo server listening on 127.0.0.1:%d (ws, protocol \"echo\")\n", ECHO_PORT);
 
-    // Serve for ~5 seconds, then shut down. Press Ctrl-C to quit early.
+    // Process up to 50 service events, then shut down. lws_service ignores
+    // timeout_ms since lws 3.2 and blocks until an event arrives.
     for (int i = 0; i < 50; i++) {
         libwebsockets::lws_service(ctx, 100);
     }

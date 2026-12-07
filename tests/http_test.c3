@@ -103,10 +103,9 @@ fn void configure_http_response(int status, String body, bool custom_header)
     g_last_failed = false;
 }
 
-// Start the server, run one GET exchange on a worker thread while the main
-// thread services the event loop, then tear down. The worker is fully
-// time-bounded and wakes the service loop with lws_cancel_service, so this
-// can never hang the suite (see CLIENT_TIMEOUT_MS).
+// Starts the server, runs one GET exchange on a worker thread while the main
+// thread services the event loop, then tears down. The worker is bounded by
+// CLIENT_TIMEOUT_MS and wakes the service loop via lws_cancel_service.
 fn void run_http_test(String vhost_name, String path)
 {
     Server server = libwebsockets_test_common::start_server((char*)vhost_name.ptr, &http_callback, 0, 4096);

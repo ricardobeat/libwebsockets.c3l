@@ -3,22 +3,18 @@ module lws;
 import libwebsockets;
 import std::core::mem;
 
-// lws — a small, synchronous HTTP/HTTPS client for C3, with a
-// requests/httpx-style API.
+// Synchronous HTTP/HTTPS client built on libwebsockets.
+//
+// Example:
 //
 //   lws::Response? r = lws::get("https://example.com/");
-//   if (catch err = r) { io::printfn("failed: %s", err); }
+//   if (catch err = r) { io::printfn("failed: %s", err); return; }
+//   defer r.free();
 //   io::printfn("status=%d body=%s", r.status, r.body);
 //
-// Or with options:
-//
-//   lws::Client c = { .timeout_secs = 20, .user_agent = "my-app" };
-//   lws::Response? r = c.post("https://example.com/api", "payload");
-//
-// Each call owns its entire lifecycle: lws context, connection, event
-// loop and watchdog are created and torn down internally. The only
-// bookkeeping on the caller's side is Response.free() to release the
-// body/headers.
+// Each request creates and destroys its own libwebsockets context, connection,
+// event loop, and watchdog timer. Callers must call Response.free() to release
+// response buffers.
 
 faultdef URL_ERROR, CONNECTION_ERROR, TIMEOUT, TRANSPORT_ERROR;
 
@@ -30,24 +26,24 @@ const String DEFAULT_USER_AGENT = "lwsc3";
 
 struct Response
 {
-    int status;    // HTTP status code; 0 if no response arrived
-    String headers; // response headers as "name: value\r\n" lines (standard headers only)
-    String body;    // response payload, as received
+    int status;     // HTTP status code (0 on a zero-initialized Response)
+    String headers; // Captured headers from RESPONSE_HEADERS as "name: value\r\n" lines; custom headers are omitted
+    String body;    // Raw response payload
 }
 
-// True for 2xx responses.
+// Returns true for 2xx status codes.
 fn bool Response.ok(&self) => self.status >= 200 && self.status < 300;
 
-// Release the headers and body. Safe to call on any Response value,
-// including failed/empty ones.
+// Frees the headers and body buffers. Safe to call on a zero-initialized
+// Response; must not be called more than once on the same value.
 fn void Response.free(&self)
 {
     mem::free((void*)self.headers.ptr);
     mem::free((void*)self.body.ptr);
 }
 
-// Look up a response header by name (case-insensitive). Returns "" when
-// the header is absent or was not captured.
+// Returns the value of the named response header (ASCII case-insensitive),
+// or "" if the header is absent or not in RESPONSE_HEADERS.
 fn String Response.header(&self, String name)
 {
     String out = {};
@@ -73,29 +69,33 @@ fn String Response.header(&self, String name)
     return out;
 }
 
-// Client configuration. Zero values select sensible defaults, so
-// `Client c = {};` is a perfectly usable client.
+// Per-request client configuration. Zero-valued fields use the DEFAULT_*
+// constants; because 0 selects DEFAULT_RETRIES, retries cannot be disabled.
 struct Client
 {
-    uint timeout_secs;  // per-request watchdog, 0 = 10 s
-    uint retries;       // connection retries, 0 = 2 (max 3 attempts)
-    String user_agent;  // empty = "lwsc3"
+    uint timeout_secs;  // Per-request watchdog timeout in seconds (0 = DEFAULT_TIMEOUT_SECS)
+    uint retries;       // Connection retries after initial attempt (0 = DEFAULT_RETRIES)
+    String user_agent;  // User-Agent header value (empty = DEFAULT_USER_AGENT)
 }
 
-// Perform a GET request. Faults: URL_ERROR, CONNECTION_ERROR, TIMEOUT,
-// TRANSPORT_ERROR.
+// Sends a GET request to url.
+// Faults: URL_ERROR, CONNECTION_ERROR, TIMEOUT, TRANSPORT_ERROR.
 fn Response? Client.get(&self, String url) => _request(self, _Method.GET, url, "");
 
-// Perform a POST request with the given body (raw bytes; text works too).
+// Sends a POST request to url with body as Content-Type: application/octet-stream.
+// Faults: URL_ERROR, CONNECTION_ERROR, TIMEOUT, TRANSPORT_ERROR.
 fn Response? Client.post(&self, String url, String body) => _request(self, _Method.POST, url, body);
 
-// requests-style convenience: one-shot GET/POST with default options.
+// Sends a GET request using default Client settings.
+// Faults: URL_ERROR, CONNECTION_ERROR, TIMEOUT, TRANSPORT_ERROR.
 fn Response? get(String url)
 {
     Client c = {};
     return c.get(url);
 }
 
+// Sends a POST request using default Client settings.
+// Faults: URL_ERROR, CONNECTION_ERROR, TIMEOUT, TRANSPORT_ERROR.
 fn Response? post(String url, String body)
 {
     Client c = {};
@@ -139,8 +139,8 @@ struct _Request
     Client cfg;
     _Method method;
     String body;
-    char* host;   // NUL-terminated, owned by the caller's frame
-    char* path;
+    char* host;   // NUL-terminated; owned by the caller's frame
+    char* path;   // NUL-terminated; owned by the caller's frame
     int port;
     bool tls;
     int status;
@@ -212,7 +212,7 @@ fn void _fail(_Request* req, _FailKind kind)
     }
 }
 
-// ASCII case-insensitive equality.
+// Returns true if a and b are equal under ASCII case-folding.
 fn bool _ieq(String a, String b)
 {
     if (a.len != b.len) return false;
@@ -227,7 +227,7 @@ fn bool _ieq(String a, String b)
     return true;
 }
 
-// Unsigned decimal formatting into a caller buffer; returns the length.
+// Formats v as unsigned decimal into out (not NUL-terminated); returns bytes written.
 fn sz _utoa(usz v, char* out, sz cap)
 {
     char[20] rev;
@@ -276,8 +276,8 @@ fn int _client_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason r
     switch (reason)
     {
         case libwebsockets::CB_ESTABLISHED_CLIENT_HTTP: {
-            // response headers/status are only valid during this callback;
-            // lws frees its header storage once the connection is established
+            // Response headers and status are only valid during this callback;
+            // lws frees its header storage once the connection is established.
             req.status = libwebsockets::lws_http_client_http_response(wsi);
             _capture_headers(req, wsi);
         }
@@ -497,8 +497,8 @@ fn Response? _request(Client* client, _Method method, String url, String body)
             }
         }
         if (!req.failed) break;
-        // Retry only transport-level connection failures; every attempt is
-        // still bounded by the full watchdog timeout.
+        // Retry only _FailKind.CONN failures; TIMEOUT and TRANSPORT faults are
+        // not retried. Each attempt gets the full watchdog timeout.
         if (req.fault_kind != _FailKind.CONN) break;
     }
 

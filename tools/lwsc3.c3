@@ -4,9 +4,9 @@ import lws;
 import std::io;
 import libc;
 
-// lwsc3 — minimal HTTPS/HTTP client built on the lws:: API.
-// Usage: lwsc3 <url>     e.g. lwsc3 https://example.com/index.html
-// Prints the response body to stdout; exits non-zero on failure.
+// lwsc3 — minimal HTTP/HTTPS CLI client built on module lws.
+// Usage: lwsc3 <url>  (e.g. lwsc3 https://example.com/index.html)
+// Prints the response body to stdout; exits 1 on request error or non-2xx HTTP status.
 
 fn int main(String[] args)
 {
@@ -21,7 +21,7 @@ fn int main(String[] args)
         io::eprintfn("lwsc3: %s", err);
         return 1;
     }
-    defer r.free();   // released on every exit path below
+    defer r.free();
 
     io::print(r.body);
 
