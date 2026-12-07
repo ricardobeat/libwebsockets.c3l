@@ -96,7 +96,7 @@ c3c test libwebsockets-test
 
 ### Examples
 
-`tools/lwsc3.c3` is a CLI client using `lws::get` that prints the response body to stdout and exits `1` on request error or non-2xx HTTP status:
+`examples/lwsc3.c3` is a CLI client using `lws::get` that prints the response body to stdout and exits `1` on request error or non-2xx HTTP status:
 
 ```sh
 c3c build lwsc3
@@ -160,8 +160,6 @@ Constraints:
 - `service()` ignores `timeout_ms` since libwebsockets 3.2 and blocks until an event arrives; wake it from other threads with `cancel_service()`.
 
 ### `module lws`
-
-Synchronous HTTP/HTTPS client in `src/lws.c3`:
 
 ```c3
 faultdef URL_ERROR, CONNECTION_ERROR, TIMEOUT, TRANSPORT_ERROR;

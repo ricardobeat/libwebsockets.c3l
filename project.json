@@ -6,7 +6,7 @@
     "lwsc3": {
       "type" : "executable",
       "opt" : "Os",
-      "sources" : [ "src/**", "tools/lwsc3.c3" ],
+      "sources" : [ "src/**", "examples/lwsc3.c3" ],
       "linked-libraries" : [ "/opt/homebrew/lib/libwebsockets.a" ],
       "link-args" : [ "-lssl", "-lcrypto", "-framework", "CoreFoundation", "-framework", "SystemConfiguration", "-Wl,-dead_strip" ]
     },
