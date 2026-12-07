@@ -99,9 +99,9 @@ From the repository root:
 c3c test libwebsockets-test
 ```
 
-### How to build and run the `lwsc3` CLI
+### Examples
 
-`tools/lwsc3.c3` fetches a URL using `lws::get`, prints the response body to stdout, and exits `1` on request error or non-2xx HTTP status:
+`tools/lwsc3.c3` is a CLI client using `lws::get` that prints the response body to stdout and exits `1` on request error or non-2xx HTTP status:
 
 ```sh
 c3c build lwsc3
@@ -109,17 +109,11 @@ c3c build lwsc3
 ./out/lwsc3 http://example.com/
 ```
 
-### How to run the WebSocket echo example
-
 `examples/echo_server.c3` starts a loopback-only WebSocket echo server on `127.0.0.1:9001`:
 
 ```sh
 c3c compile-run examples/echo_server.c3 --lib libwebsockets --libdir ..
-```
-
-Connect from another terminal (for example, with `websocat`):
-
-```sh
+# test from another terminal, e.g. with websocat:
 websocat ws://127.0.0.1:9001 --protocol echo
 ```
 
