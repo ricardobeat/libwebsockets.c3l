@@ -438,8 +438,8 @@ constdef CloseStatus : int
     TLS_FAILURE = 1015,
 }
 
-const int CONTEXT_PORT_NO_LISTEN = 0;
-const int CONTEXT_PORT_NO_LISTEN_SERVER = -1;
+const int CONTEXT_PORT_NO_LISTEN = -1;
+const int CONTEXT_PORT_NO_LISTEN_SERVER = -2;
 
 constdef ServerOptions : inline ulong
 {

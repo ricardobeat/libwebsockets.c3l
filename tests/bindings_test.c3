@@ -17,6 +17,8 @@ fn void test_struct_sizes_match_c() @test
 fn void test_lws_pre_constant() @test
 {
     assert(LWS_PRE == 16, "LWS_PRE must be 16");
+    assert(CONTEXT_PORT_NO_LISTEN == -1, "CONTEXT_PORT_NO_LISTEN must be -1");
+    assert(CONTEXT_PORT_NO_LISTEN_SERVER == -2, "CONTEXT_PORT_NO_LISTEN_SERVER must be -2");
 }
 
 fn void test_callback_reason_values() @test
