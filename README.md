@@ -63,7 +63,7 @@ Synchronous HTTP/HTTPS client in `src/lws.c3`.
 
 ---
 
-## How-to guides
+## Usage
 
 ### How to make an HTTP request with `module lws`
 
@@ -179,7 +179,7 @@ websocat ws://127.0.0.1:9001 --protocol echo
 
 ---
 
-## Explanation
+## Notes
 
 ### About binary size and linking
 
