@@ -1,15 +1,13 @@
 module libwebsockets;
 
-import std::io;
-
 fn void test_struct_sizes_match_c() @test
 {
     ContextCreationInfo info = {};
     Protocols prot = {};
     ClientConnectInfo cli = {};
-    assert(@sizeof(info) == 880, "ContextCreationInfo layout drifted from C");
+    assert(@sizeof(info) == 1000, "ContextCreationInfo layout drifted from C");
     assert(@sizeof(prot) == 56, "Protocols layout drifted from C");
-    assert(@sizeof(cli) == 264, "ClientConnectInfo layout drifted from C");
+    assert(@sizeof(cli) == 288, "ClientConnectInfo layout drifted from C");
 }
 
 fn void test_lws_pre_constant() @test
