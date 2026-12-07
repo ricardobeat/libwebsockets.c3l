@@ -123,45 +123,90 @@ websocat ws://127.0.0.1:9001 --protocol echo
 
 ### `module libwebsockets`
 
-Thin 1:1 extern bindings for the core C API in `src/libwebsockets.c3i` and `src/context_info.c3`:
+Thin 1:1 extern bindings in `src/libwebsockets.c3i` and `src/context_info.c3` (layout-verified against Homebrew's libwebsockets 5.1.0 on arm64 macOS):
 
-- **Opaque handles**: distinct types `Lws` (`Wsi`), `Context` (`LwsContext`), `Vhost` (`LwsVhost`).
-- **Struct mirrors**: `Protocols`, `ContextCreationInfo`, `ClientConnectInfo` — layout-verified against Homebrew's libwebsockets 5.1.0 on arm64 macOS (sizes: 56 / 1000 / 288 bytes).
-- **Enums, flags, and constants**: `LWS_PRE`, `CallbackReason`, `WriteProtocol`, `CloseStatus`, `ServerOptions`, `ClientSslFlags`, `LogLevel`, and `TokenIndex`.
-- **Functions**: mapped via `@cname("lws_...")` without the `lws_` prefix (`create_context`, `create_vhost`, `service`, `cancel_service`, `write`, `callback_on_writable`, `client_connect_via_info`, HTTP helpers, logging, and base64).
-- **`context_info_defaults(ContextCreationInfo* info)`**: calls `_context_info_defaults(info, null)`.
+```c3
+// Distinct opaque handles
+typedef Lws = void;      // alias Wsi
+typedef Context = void;  // alias LwsContext
+typedef Vhost = void;    // alias LwsVhost
 
-#### Constraints
+// C struct mirrors (sizes: 56 / 1000 / 288 bytes)
+struct Protocols { ... }
+struct ContextCreationInfo { ... }
+struct ClientConnectInfo { ... }
 
-- Struct field order must match the installed C headers. If linking against a custom build of libwebsockets, re-verify struct sizes and offsets with a C probe.
-- Every transmit buffer passed to `write()` must reserve `LWS_PRE` (16) bytes before the payload.
-- Arrays passed to `ContextCreationInfo.protocols` must be terminated by an entry with a `null` callback.
-- Callbacks execute on the service thread; return a non-zero value from a callback to close the connection.
-- `service()` ignores `timeout_ms` since libwebsockets 3.2 and blocks until an event arrives. In multi-threaded setups, call `cancel_service()` from worker threads to wake the service loop.
+// Constants, enums, and bitstructs
+const int LWS_PRE = 16;
+constdef CallbackReason : int { ESTABLISHED, RECEIVE, CLOSED, HTTP, ... }
+constdef WriteProtocol : inline int { TEXT, BINARY, HTTP, HTTP_HEADERS, ... }
+constdef CloseStatus : int { NORMAL, GOINGAWAY, ABNORMAL, ... }
+constdef ServerOptions : inline ulong { DO_SSL_GLOBAL_INIT, SKIP_SERVER_CANONICAL_NAME, ... }
+constdef TokenIndex : int { GET_URI, HOST, HTTP_CONTENT_TYPE, ... }
+bitstruct ClientSslFlags : int { bool use_ssl : 0; ... }
+bitstruct LogLevel : int { bool err : 0; bool warn : 1; bool notice : 2; ... }
+
+// Core functions (mapped via @cname("lws_...") without the lws_ prefix)
+fn void context_info_defaults(ContextCreationInfo* info);
+extern fn Context* create_context(ContextCreationInfo* info);
+extern fn void context_destroy(Context* context);
+extern fn int service(Context* context, int timeout_ms);
+extern fn void cancel_service(Context* context);
+extern fn Lws* client_connect_via_info(ClientConnectInfo* info);
+extern fn int write(Lws* wsi, char* buf, sz len, WriteProtocol protocol);
+extern fn int callback_on_writable(Lws* wsi);
+extern fn void set_log_level(LogLevel level, LogEmitFn log_emit_function);
+// Plus vhost, HTTP header/client, framing, timer, peer, URI, and base64 helpers.
+```
+
+Constraints:
+- Struct field order must match the installed C headers; re-verify sizes/offsets when linking a custom libwebsockets build.
+- Buffers passed to `write()` must reserve `LWS_PRE` (16) bytes before the payload.
+- `ContextCreationInfo.protocols` arrays must be terminated by an entry with a `null` callback.
+- Callbacks run on the service thread; return non-zero to close the connection.
+- `service()` ignores `timeout_ms` since libwebsockets 3.2 and blocks until an event arrives; wake it from other threads with `cancel_service()`.
 
 ### `module lws`
 
-Synchronous HTTP/HTTPS client in `src/lws.c3`.
+Synchronous HTTP/HTTPS client in `src/lws.c3`:
 
-- **Functions**:
-  - `lws::get(String url) -> Response?` — sends a GET request with default `Client` settings.
-  - `lws::post(String url, String body) -> Response?` — sends a POST request with `Content-Type: application/octet-stream` and default `Client` settings.
-- **`Client` struct**:
-  - `timeout_secs` (`uint`): per-request watchdog timeout in seconds (`0` uses `DEFAULT_TIMEOUT_SECS`, 10 s).
-  - `retries` (`uint`): connection retries after the initial attempt (`0` uses `DEFAULT_RETRIES`, 2; retries cannot be disabled via `0`).
-  - `user_agent` (`String`): `User-Agent` header value (empty uses `DEFAULT_USER_AGENT`, `"lwsc3"`).
-  - Methods: `Client.get(String url) -> Response?`, `Client.post(String url, String body) -> Response?`.
-- **`Response` struct**:
-  - Fields: `int status`, `String headers`, `String body`.
-  - `Response.ok() -> bool`: returns `true` for 2xx status codes.
-  - `Response.header(String name) -> String`: ASCII case-insensitive lookup; returns `""` if absent or not in `RESPONSE_HEADERS`.
-  - `Response.free()`: frees `headers` and `body` and zeroes both slices; safe to call on a zero-initialized `Response` or more than once.
-- **Faults**: `URL_ERROR`, `CONNECTION_ERROR`, `TIMEOUT`, `TRANSPORT_ERROR`.
-- **Behavior and limits**:
-  - Each request creates and destroys its own libwebsockets context. Callers must call `Response.free()` to release response buffers.
-  - Only connection failures (`CONNECTION_ERROR`) are retried; `TIMEOUT` and `TRANSPORT_ERROR` are not retried.
-  - `Response.headers` captures only the standard headers listed in `RESPONSE_HEADERS`; unknown/custom headers are omitted.
-  - 3xx redirects are returned as-is; automatic redirect following is not implemented.
+```c3
+faultdef URL_ERROR, CONNECTION_ERROR, TIMEOUT, TRANSPORT_ERROR;
+
+const uint DEFAULT_TIMEOUT_SECS = 10;
+const uint DEFAULT_RETRIES = 2;
+const String DEFAULT_USER_AGENT = "lwsc3";
+
+struct Client
+{
+    uint timeout_secs;  // 0 = DEFAULT_TIMEOUT_SECS
+    uint retries;       // 0 = DEFAULT_RETRIES (cannot disable retries via 0)
+    String user_agent;  // empty = DEFAULT_USER_AGENT
+}
+
+struct Response
+{
+    int status;
+    String headers; // standard headers from RESPONSE_HEADERS as "name: value\r\n"
+    String body;
+}
+
+fn Response? get(String url);
+fn Response? post(String url, String body); // Content-Type: application/octet-stream
+
+fn Response? Client.get(&self, String url);
+fn Response? Client.post(&self, String url, String body);
+
+fn bool Response.ok(&self);                 // true for 2xx
+fn String Response.header(&self, String name); // ASCII case-insensitive; "" if absent
+fn void Response.free(&self);               // idempotent; safe on zero-initialized Response
+```
+
+Limits:
+- Each request creates and destroys its own libwebsockets context; callers must call `Response.free()`.
+- Only `CONNECTION_ERROR` is retried; `TIMEOUT` and `TRANSPORT_ERROR` are not retried.
+- `Response.headers` captures only standard headers in `RESPONSE_HEADERS`; custom headers are omitted.
+- 3xx redirects are returned as-is; automatic redirect following is not implemented.
 
 ---
 
