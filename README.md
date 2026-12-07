@@ -123,8 +123,6 @@ websocat ws://127.0.0.1:9001 --protocol echo
 
 ### `module libwebsockets`
 
-Thin 1:1 extern bindings in `src/libwebsockets.c3i` and `src/context_info.c3` (layout-verified against Homebrew's libwebsockets 5.1.0 on arm64 macOS):
-
 ```c3
 // Distinct opaque handles
 typedef Lws = void;      // alias Wsi
