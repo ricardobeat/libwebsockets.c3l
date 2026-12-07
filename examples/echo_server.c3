@@ -6,7 +6,8 @@ import std::io;
 const int ECHO_PORT = 9001;
 
 // Every transmit buffer passed to lws_write must reserve LWS_PRE bytes before the payload.
-const int TX_BUF_SIZE = libwebsockets::LWS_PRE + 1024;
+const sz MAX_PAYLOAD = 2048;
+const sz TX_BUF_SIZE = libwebsockets::LWS_PRE + MAX_PAYLOAD;
 
 fn int echo_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reason, void* user, void* in_, sz len)
 {
@@ -15,6 +16,10 @@ fn int echo_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reas
         case libwebsockets::CB_ESTABLISHED:
             io::printn("echo: client connected");
         case libwebsockets::CB_RECEIVE: {
+            if (len > MAX_PAYLOAD) {
+                io::printn("echo: frame exceeds buffer size");
+                return -1;
+            }
             char[TX_BUF_SIZE] buf;
             mem::copy((char*)&buf[libwebsockets::LWS_PRE], in_, len);
             int n = libwebsockets::lws_write(wsi, (char*)&buf[libwebsockets::LWS_PRE], len, libwebsockets::WRITE_TEXT);
