@@ -5,7 +5,6 @@ import libwebsockets;
 import libwebsockets_test_common;
 import std::core::mem;
 import std::core::string;
-import std::io;
 import std::thread;
 
 // Integration tests for the lws:: client API against a loopback libwebsockets
@@ -15,12 +14,14 @@ import std::thread;
 
 // ---- server-side configuration and request capture (main thread) ----
 
+const sz TEST_BODY_CAP = 8192;
+
 int g_response_status = 200;
-char[512] g_response_body;
+char[TEST_BODY_CAP] g_response_body;
 sz g_response_body_len;
 bool g_silent;          // never answer: forces the client watchdog to fire
 
-char[512] g_req_body;
+char[TEST_BODY_CAP] g_req_body;
 sz g_req_body_len;
 
 // ---- client-side observation (worker thread fills these) ----
@@ -28,14 +29,20 @@ sz g_req_body_len;
 bool g_last_failed;
 int g_last_fault_code;  // 0 = none, 1 = CONNECTION_ERROR, 2 = TIMEOUT, 3 = other
 int g_last_status;
-char[2048] g_last_body;
+bool g_last_ok;
+char[TEST_BODY_CAP] g_last_body;
 sz g_last_body_len;
 char[2048] g_last_headers;
 sz g_last_headers_len;
+char[128] g_last_ct_hdr;
+sz g_last_ct_hdr_len;
+char[128] g_last_srv_hdr;
+sz g_last_srv_hdr_len;
+sz g_last_absent_hdr_len;
 
 struct ServerPss
 {
-    char[2048] req_body;
+    char[TEST_BODY_CAP] req_body;
     sz req_body_len;
 }
 
@@ -64,7 +71,7 @@ fn int send_api_response(libwebsockets::Lws* wsi)
 
     if (g_response_body_len > 0)
     {
-        char[512] body_buf;
+        char[libwebsockets::LWS_PRE + TEST_BODY_CAP] body_buf;
         mem::copy((char*)&body_buf[0] + libwebsockets::LWS_PRE, &g_response_body[0],
                   g_response_body_len);
         if (libwebsockets::lws_write(wsi, (char*)&body_buf[0] + libwebsockets::LWS_PRE,
@@ -113,8 +120,12 @@ fn void configure_api_response(int status, String body, bool silent)
     g_last_failed = false;
     g_last_fault_code = 0;
     g_last_status = 0;
+    g_last_ok = false;
     g_last_body_len = 0;
     g_last_headers_len = 0;
+    g_last_ct_hdr_len = 0;
+    g_last_srv_hdr_len = 0;
+    g_last_absent_hdr_len = 0;
 }
 
 struct ApiJob
@@ -127,10 +138,16 @@ struct ApiJob
     bool failed;
     int fault_code;
     int resp_status;
-    char[2048] resp_body;
+    bool resp_ok;
+    char[TEST_BODY_CAP] resp_body;
     sz resp_body_len;
     char[2048] resp_headers;
     sz resp_headers_len;
+    char[128] ct_hdr;
+    sz ct_hdr_len;
+    char[128] srv_hdr;
+    sz srv_hdr_len;
+    sz absent_hdr_len;
 }
 
 // Runs one lws:: exchange on a worker thread while the main thread services
@@ -151,6 +168,7 @@ fn void run_api_exchange(String vhost, String path, bool do_post, String post_bo
     job.post_body = post_body;
     job.timeout_secs = timeout_secs;
 
+    libwebsockets_test_common::client_done.store(false);
     thread::Thread client;
     thread::Thread.create(&client, &api_job_thread, &job)!!;
     libwebsockets_test_common::run_until_client_done(&server, 1000000);
@@ -160,10 +178,16 @@ fn void run_api_exchange(String vhost, String path, bool do_post, String post_bo
     g_last_failed = job.failed;
     g_last_fault_code = job.fault_code;
     g_last_status = job.resp_status;
+    g_last_ok = job.resp_ok;
     g_last_body_len = job.resp_body_len;
     mem::copy(&g_last_body[0], (char*)&job.resp_body[0], job.resp_body_len);
     g_last_headers_len = job.resp_headers_len;
     mem::copy(&g_last_headers[0], (char*)&job.resp_headers[0], job.resp_headers_len);
+    g_last_ct_hdr_len = job.ct_hdr_len;
+    mem::copy(&g_last_ct_hdr[0], (char*)&job.ct_hdr[0], job.ct_hdr_len);
+    g_last_srv_hdr_len = job.srv_hdr_len;
+    mem::copy(&g_last_srv_hdr[0], (char*)&job.srv_hdr[0], job.srv_hdr_len);
+    g_last_absent_hdr_len = job.absent_hdr_len;
 }
 
 fn int api_job_thread(void* arg)
@@ -181,13 +205,28 @@ fn int api_job_thread(void* arg)
     else
     {
         job.resp_status = r.status;
+        job.resp_ok = r.ok();
         sz n = r.body.len < (sz)job.resp_body.len ? r.body.len : (sz)job.resp_body.len;
         mem::copy(&job.resp_body[0], (char*)r.body.ptr, n);
         job.resp_body_len = n;
         sz m = r.headers.len < (sz)job.resp_headers.len ? r.headers.len : (sz)job.resp_headers.len;
         mem::copy(&job.resp_headers[0], (char*)r.headers.ptr, m);
         job.resp_headers_len = m;
+
+        String ct = r.header("Content-Type");
+        sz cl = ct.len < (sz)job.ct_hdr.len ? ct.len : (sz)job.ct_hdr.len;
+        mem::copy(&job.ct_hdr[0], (char*)ct.ptr, cl);
+        job.ct_hdr_len = cl;
+
+        String srv = r.header("SERVER");
+        sz sl = srv.len < (sz)job.srv_hdr.len ? srv.len : (sz)job.srv_hdr.len;
+        mem::copy(&job.srv_hdr[0], (char*)srv.ptr, sl);
+        job.srv_hdr_len = sl;
+
+        job.absent_hdr_len = r.header("X-Absent").len;
+
         r.free();
+        r.free(); // verify idempotent free
     }
     libwebsockets_test_common::client_done.store(true);
     libwebsockets::lws_cancel_service(job.server_ctx);
@@ -203,16 +242,19 @@ fn void test_api_get_ok() @test
 
     assert(!g_last_failed, "exchange failed");
     assert(g_last_status == 200, "expected 200");
+    assert(g_last_ok, "200 must be ok");
     assert(g_last_body_len == "hello from lws c3".len, "body length mismatch");
     assert(g_last_body_len > 0 &&
            ((String)g_last_body[..g_last_body_len - 1]).starts_with("hello from lws c3"),
            "body content mismatch");
 
-    String hb = {};
-    if (g_last_headers_len > 0) hb = (String)g_last_headers[..g_last_headers_len - 1];
-    assert(hb.contains("server: lwsapi-test"), "server header missing");
-    assert(hb.contains("content-type: text/plain"), "content-type header missing");
-    assert(!hb.contains("x-absent:"), "absent header must not appear");
+    assert(g_last_ct_hdr_len == "text/plain".len &&
+           ((String)g_last_ct_hdr[..g_last_ct_hdr_len - 1]) == "text/plain",
+           "Response.header(Content-Type) mismatch");
+    assert(g_last_srv_hdr_len == "lwsapi-test".len &&
+           ((String)g_last_srv_hdr[..g_last_srv_hdr_len - 1]) == "lwsapi-test",
+           "Response.header(SERVER) mismatch");
+    assert(g_last_absent_hdr_len == 0, "Response.header(X-Absent) must be empty");
 }
 
 fn void test_api_get_404() @test
@@ -222,7 +264,7 @@ fn void test_api_get_404() @test
 
     assert(!g_last_failed, "exchange failed");
     assert(g_last_status == 404, "expected 404");
-    assert(!(g_last_status >= 200 && g_last_status < 300), "404 must not be ok");
+    assert(!g_last_ok, "404 must not be ok");
     assert(g_last_body_len == "missing body".len, "body length mismatch");
 }
 
@@ -261,4 +303,65 @@ fn void test_api_timeout() @test
 
     assert(g_last_failed, "expected timeout failure");
     assert(g_last_fault_code == 2, "expected TIMEOUT");
+}
+
+fn void test_api_large_bodies() @test
+{
+    char[6000] req_payload;
+    char[6000] resp_payload;
+    for (usz i = 0; i < 6000; i++)
+    {
+        req_payload[i] = (char)('a' + (i % 26));
+        resp_payload[i] = (char)('A' + (i % 26));
+    }
+
+    configure_api_response(200, (String)resp_payload[..], false);
+    run_api_exchange("lwsapilarge", "/large", true, (String)req_payload[..], 3);
+
+    assert(!g_last_failed, "large exchange failed");
+    assert(g_last_status == 200, "expected 200");
+    assert(g_last_body_len == 6000, "large response body length mismatch");
+    assert(g_last_body[0] == 'A' && g_last_body[5999] == resp_payload[5999],
+           "large response body content mismatch");
+    assert(g_req_body_len == 6000, "large POST body length mismatch");
+    assert(g_req_body[0] == 'a' && g_req_body[5999] == req_payload[5999],
+           "large POST body content mismatch");
+}
+
+fn void test_api_url_errors() @test
+{
+    String[*] bad_urls = {
+        "",
+        "://example.com",
+        "http://",
+        "http:///path",
+        "http://example.com:",
+        "http://:80/foo",
+        "ftp://example.com/",
+        "http://example.com:0/",
+        "http://example.com:65536/",
+        "http://example.com:99999999999999999999/",
+        "http://example.com:abc/",
+    };
+
+    foreach (u : bad_urls)
+    {
+        lws::Response? r = lws::get(u);
+        if (catch err = r)
+        {
+            assert(err == lws::URL_ERROR, "expected URL_ERROR");
+            continue;
+        }
+        r.free();
+        unreachable("expected URL_ERROR for malformed URL");
+    }
+}
+
+fn void test_api_response_zero_free() @test
+{
+    lws::Response r = {};
+    assert(!r.ok(), "zero Response must not be ok");
+    assert(r.header("content-type").len == 0, "zero Response must have no headers");
+    r.free();
+    r.free();
 }

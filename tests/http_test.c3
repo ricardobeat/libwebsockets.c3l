@@ -2,7 +2,6 @@ module libwebsockets_test_http;
 
 import libwebsockets;
 import libwebsockets_test_common;
-import std::io;
 import std::core::mem;
 import std::thread;
 
@@ -115,6 +114,7 @@ fn void run_http_test(String vhost_name, String path)
     job.port = server.port;
     job.fill_get(server.port, path);
 
+    libwebsockets_test_common::client_done.store(false);
     thread::Thread client;
     thread::Thread.create(&client, &libwebsockets_test_common::http_job_thread, &job)!!;
     libwebsockets_test_common::run_until_client_done(&server, 100000);
@@ -126,7 +126,7 @@ fn void run_http_test(String vhost_name, String path)
     g_last_status = result.status;
     sz n = result.body.len < g_last_body.len ? result.body.len : g_last_body.len;
     mem::copy(&g_last_body[0], (char*)result.body.ptr, n);
-    g_last_body_len = result.body.len;
+    g_last_body_len = n;
     g_last_has_custom_header = result.headers.contains("x-lws-c3: c3test");
 }
 

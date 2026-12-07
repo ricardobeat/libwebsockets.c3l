@@ -1,7 +1,6 @@
 module libwebsockets_test_common;
 
 import libwebsockets;
-import std::io;
 import std::net::tcp;
 import std::thread;
 import std::time;
@@ -54,37 +53,16 @@ fn void stop_server(Server* server)
 }
 
 // Drives the event loop until the worker thread marks itself done.
+// Callers must reset client_done to false before starting the worker thread.
 // lws_service blocks until an event is queued (timeout_ms is ignored since
 // lws 3.2); the worker calls lws_cancel_service when finished. max_iterations
 // bounds the loop if the worker never signals completion.
 fn void run_until_client_done(Server* server, int max_iterations)
 {
-    client_done.store(false);
     for (int i = 0; i < max_iterations && !client_done.load(); i++) {
         libwebsockets::lws_service(server.ctx, 0);
     }
     client_done.store(true);
-}
-
-// ---- WebSocket echo callback (shared by WS tests) ----
-
-const int TX_BUF_SIZE = libwebsockets::LWS_PRE + 4096;
-
-fn int echo_ws_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reason,
-                        void* user, void* in_, sz len)
-{
-    switch (reason)
-    {
-        case libwebsockets::CB_RECEIVE: {
-            char[TX_BUF_SIZE] buf;
-            mem::copy((char*)&buf[0] + libwebsockets::LWS_PRE, in_, len);
-            libwebsockets::lws_write(wsi, (char*)&buf[0] + libwebsockets::LWS_PRE,
-                                     len, libwebsockets::WRITE_TEXT);
-        }
-        default:
-            break;
-    }
-    return 0;
 }
 
 // ---- raw HTTP client (loopback only) ----
@@ -143,7 +121,9 @@ fn void http_job_inner(HttpClientJob* job)
         return;
     }
 
-    if (catch err = sock.write(job.request[..job.request_len])) { job.failed = true; job.stage = 2; }
+    if (job.request_len > 0) {
+        if (catch err = sock.write(job.request[..job.request_len - 1])) { job.failed = true; job.stage = 2; }
+    }
 
     // Poll until EOF or CLIENT_TIMEOUT_MS elapses.
     time::Time start = time::now();
@@ -171,15 +151,15 @@ fn void http_job_inner(HttpClientJob* job)
 
 fn void finish_job(HttpClientJob* job)
 {
-    libwebsockets::lws_cancel_service(job.ctx);
     client_done.store(true);
+    libwebsockets::lws_cancel_service(job.ctx);
 }
 
 // Locates the header/body boundary and parses the HTTP status code.
 fn void HttpClientJob.parse(&self)
 {
     if (self.response_len == 0) { self.failed = true; return; }
-    String all = (String)self.response[..self.response_len];
+    String all = (String)self.response[..self.response_len - 1];
     sz? sep = all.index_of("\r\n\r\n");
     if (catch err = sep) {
         self.failed = true;
