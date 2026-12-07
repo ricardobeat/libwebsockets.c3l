@@ -13,23 +13,23 @@ fn int echo_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reas
 {
     switch (reason)
     {
-        case libwebsockets::CB_ESTABLISHED:
+        case ESTABLISHED:
             io::printn("echo: client connected");
-        case libwebsockets::CB_RECEIVE: {
+        case RECEIVE: {
             if (len > MAX_PAYLOAD) {
                 io::printn("echo: frame exceeds buffer size");
                 return -1;
             }
             char[TX_BUF_SIZE] buf;
             mem::copy((char*)&buf[libwebsockets::LWS_PRE], in_, len);
-            int n = libwebsockets::lws_write(wsi, (char*)&buf[libwebsockets::LWS_PRE], len, libwebsockets::WRITE_TEXT);
+            int n = libwebsockets::write(wsi, (char*)&buf[libwebsockets::LWS_PRE], len, libwebsockets::WriteProtocol.TEXT);
             if (n < 0) {
                 io::printn("echo: write failed");
                 return -1;
             }
             io::printn("echo: message echoed");
         }
-        case libwebsockets::CB_CLOSED:
+        case CLOSED:
             io::printn("echo: client disconnected");
         default:
             break;
@@ -44,7 +44,7 @@ libwebsockets::Protocols[2] protocols = {
 
 fn int main()
 {
-    libwebsockets::lws_set_log_level(libwebsockets::LLL_ERR | libwebsockets::LLL_WARN | libwebsockets::LLL_NOTICE, null);
+    libwebsockets::set_log_level({ .err = true, .warn = true, .notice = true }, null);
 
     libwebsockets::ContextCreationInfo info = {};
     libwebsockets::context_info_defaults(&info);
@@ -52,9 +52,9 @@ fn int main()
     info.iface = "127.0.0.1";   // loopback only
     info.protocols = &protocols[0];
     info.vhost_name = "echo";
-    info.options = libwebsockets::SERVER_OPTION_SKIP_SERVER_CANONICAL_NAME;
+    info.options = libwebsockets::ServerOptions.SKIP_SERVER_CANONICAL_NAME;
 
-    libwebsockets::Context* ctx = libwebsockets::lws_create_context(&info);
+    libwebsockets::Context* ctx = libwebsockets::create_context(&info);
     if (ctx == null) {
         io::eprintn("failed to create context");
         return 1;
@@ -65,10 +65,10 @@ fn int main()
     // Process up to 50 service events, then shut down. lws_service ignores
     // timeout_ms since lws 3.2 and blocks until an event arrives.
     for (int i = 0; i < 50; i++) {
-        libwebsockets::lws_service(ctx, 100);
+        libwebsockets::service(ctx, 100);
     }
 
-    libwebsockets::lws_context_destroy(ctx);
+    libwebsockets::context_destroy(ctx);
     io::printn("echo server stopped");
     return 0;
 }

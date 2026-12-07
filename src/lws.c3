@@ -142,8 +142,8 @@ struct _Request
     Client cfg;
     _Method method;
     String body;
-    char* host;   // NUL-terminated; owned by the caller's frame
-    char* path;   // NUL-terminated; owned by the caller's frame
+    ZString host; // NUL-terminated; owned by the caller's frame
+    ZString path; // NUL-terminated; owned by the caller's frame
     int port;
     bool tls;
     int status;
@@ -164,33 +164,33 @@ const int POST_CHUNK = 4096;
 struct HeaderToken
 {
     String name;
-    int token;
+    libwebsockets::TokenIndex token;
 }
 
 const HeaderToken[23] RESPONSE_HEADERS = {
-    { "cache-control",       libwebsockets::WSI_TOKEN_HTTP_CACHE_CONTROL },
-    { "content-length",      libwebsockets::WSI_TOKEN_HTTP_CONTENT_LENGTH },
-    { "content-type",        libwebsockets::WSI_TOKEN_HTTP_CONTENT_TYPE },
-    { "date",                libwebsockets::WSI_TOKEN_HTTP_DATE },
-    { "accept-ranges",       libwebsockets::WSI_TOKEN_HTTP_ACCEPT_RANGES },
-    { "age",                 libwebsockets::WSI_TOKEN_HTTP_AGE },
-    { "allow",               libwebsockets::WSI_TOKEN_HTTP_ALLOW },
-    { "content-disposition", libwebsockets::WSI_TOKEN_HTTP_CONTENT_DISPOSITION },
-    { "content-encoding",    libwebsockets::WSI_TOKEN_HTTP_CONTENT_ENCODING },
-    { "content-language",    libwebsockets::WSI_TOKEN_HTTP_CONTENT_LANGUAGE },
-    { "content-location",    libwebsockets::WSI_TOKEN_HTTP_CONTENT_LOCATION },
-    { "content-range",       libwebsockets::WSI_TOKEN_HTTP_CONTENT_RANGE },
-    { "etag",                libwebsockets::WSI_TOKEN_HTTP_ETAG },
-    { "expires",             libwebsockets::WSI_TOKEN_HTTP_EXPIRES },
-    { "last-modified",       libwebsockets::WSI_TOKEN_HTTP_LAST_MODIFIED },
-    { "link",                libwebsockets::WSI_TOKEN_HTTP_LINK },
-    { "location",            libwebsockets::WSI_TOKEN_HTTP_LOCATION },
-    { "refresh",             libwebsockets::WSI_TOKEN_HTTP_REFRESH },
-    { "retry-after",         libwebsockets::WSI_TOKEN_HTTP_RETRY_AFTER },
-    { "server",              libwebsockets::WSI_TOKEN_HTTP_SERVER },
-    { "set-cookie",          libwebsockets::WSI_TOKEN_HTTP_SET_COOKIE },
-    { "vary",                libwebsockets::WSI_TOKEN_HTTP_VARY },
-    { "www-authenticate",    libwebsockets::WSI_TOKEN_HTTP_WWW_AUTHENTICATE },
+    { "cache-control",       libwebsockets::TokenIndex.HTTP_CACHE_CONTROL },
+    { "content-length",      libwebsockets::TokenIndex.HTTP_CONTENT_LENGTH },
+    { "content-type",        libwebsockets::TokenIndex.HTTP_CONTENT_TYPE },
+    { "date",                libwebsockets::TokenIndex.HTTP_DATE },
+    { "accept-ranges",       libwebsockets::TokenIndex.HTTP_ACCEPT_RANGES },
+    { "age",                 libwebsockets::TokenIndex.HTTP_AGE },
+    { "allow",               libwebsockets::TokenIndex.HTTP_ALLOW },
+    { "content-disposition", libwebsockets::TokenIndex.HTTP_CONTENT_DISPOSITION },
+    { "content-encoding",    libwebsockets::TokenIndex.HTTP_CONTENT_ENCODING },
+    { "content-language",    libwebsockets::TokenIndex.HTTP_CONTENT_LANGUAGE },
+    { "content-location",    libwebsockets::TokenIndex.HTTP_CONTENT_LOCATION },
+    { "content-range",       libwebsockets::TokenIndex.HTTP_CONTENT_RANGE },
+    { "etag",                libwebsockets::TokenIndex.HTTP_ETAG },
+    { "expires",             libwebsockets::TokenIndex.HTTP_EXPIRES },
+    { "last-modified",       libwebsockets::TokenIndex.HTTP_LAST_MODIFIED },
+    { "link",                libwebsockets::TokenIndex.HTTP_LINK },
+    { "location",            libwebsockets::TokenIndex.HTTP_LOCATION },
+    { "refresh",             libwebsockets::TokenIndex.HTTP_REFRESH },
+    { "retry-after",         libwebsockets::TokenIndex.HTTP_RETRY_AFTER },
+    { "server",              libwebsockets::TokenIndex.HTTP_SERVER },
+    { "set-cookie",          libwebsockets::TokenIndex.HTTP_SET_COOKIE },
+    { "vary",                libwebsockets::TokenIndex.HTTP_VARY },
+    { "www-authenticate",    libwebsockets::TokenIndex.HTTP_WWW_AUTHENTICATE },
 };
 
 libwebsockets::Protocols[2] client_protocols = {
@@ -203,7 +203,7 @@ Atomic{bool} log_level_set;
 fn void _set_log_level()
 {
     if (log_level_set.load()) return;
-    libwebsockets::lws_set_log_level(libwebsockets::LLL_ERR | libwebsockets::LLL_WARN, null);
+    libwebsockets::set_log_level({ .err = true, .warn = true }, null);
     log_level_set.store(true);
 }
 
@@ -258,10 +258,10 @@ fn void _capture_headers(_Request* req, libwebsockets::Lws* wsi)
     char[HEADER_BUF] buf;
     foreach (h : RESPONSE_HEADERS)
     {
-        int total = libwebsockets::lws_hdr_total_length(wsi, h.token);
+        int total = libwebsockets::hdr_total_length(wsi, h.token);
         if (total <= 0) continue;
         int n = total < (int)buf.len ? total : (int)buf.len - 1;
-        int got = libwebsockets::lws_hdr_copy(wsi, (char*)&buf[0], n + 1, h.token);
+        int got = libwebsockets::hdr_copy(wsi, (char*)&buf[0], n + 1, h.token);
         if (got <= 0) continue;
         if (!_buf_append(&req.headers, (void*)h.name.ptr, h.name.len)) break;
         if (!_buf_append(&req.headers, (void*)": ", 2)) break;
@@ -278,72 +278,72 @@ fn int _client_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason r
 
     switch (reason)
     {
-        case libwebsockets::CB_ESTABLISHED_CLIENT_HTTP: {
+        case ESTABLISHED_CLIENT_HTTP: {
             // Response headers and status are only valid during this callback;
             // lws frees its header storage once the connection is established.
-            req.status = libwebsockets::lws_http_client_http_response(wsi);
+            req.status = libwebsockets::http_client_http_response(wsi);
             _capture_headers(req, wsi);
         }
-        case libwebsockets::CB_RECEIVE_CLIENT_HTTP: {
+        case RECEIVE_CLIENT_HTTP: {
             char[READ_CHUNK] buf;
             char* p = (char*)&buf[0];
             int n = buf.len;
-            if (libwebsockets::lws_http_client_read(wsi, &p, &n) != 0) {
+            if (libwebsockets::http_client_read(wsi, &p, &n) != 0) {
                 _fail(req, _FailKind.TRANSPORT);
                 req.done = true;
-                libwebsockets::lws_cancel_service(libwebsockets::lws_get_context(wsi));
+                libwebsockets::cancel_service(libwebsockets::get_context(wsi));
             }
         }
-        case libwebsockets::CB_RECEIVE_CLIENT_HTTP_READ: {
+        case RECEIVE_CLIENT_HTTP_READ: {
             if (!_buf_append(&req.body_buf, in_, (sz)len)) {
                 _fail(req, _FailKind.TRANSPORT);
                 req.done = true;
-                libwebsockets::lws_cancel_service(libwebsockets::lws_get_context(wsi));
+                libwebsockets::cancel_service(libwebsockets::get_context(wsi));
                 return -1;
             }
         }
-        case libwebsockets::CB_COMPLETED_CLIENT_HTTP: {
-            int status = libwebsockets::lws_http_client_http_response(wsi);
+        case COMPLETED_CLIENT_HTTP: {
+            int status = libwebsockets::http_client_http_response(wsi);
             if (status == 0) {
                 _fail(req, _FailKind.TRANSPORT);
             } else {
                 req.status = status;
             }
             req.done = true;
-            libwebsockets::lws_cancel_service(libwebsockets::lws_get_context(wsi));
+            libwebsockets::cancel_service(libwebsockets::get_context(wsi));
         }
-        case libwebsockets::CB_CLIENT_CONNECTION_ERROR: {
+        case CLIENT_CONNECTION_ERROR: {
             _fail(req, _FailKind.CONN);
             req.done = true;
-            libwebsockets::lws_cancel_service(libwebsockets::lws_get_context(wsi));
+            libwebsockets::cancel_service(libwebsockets::get_context(wsi));
         }
-        case libwebsockets::CB_TIMER: {
+        case TIMER: {
             _fail(req, _FailKind.TIMEOUT);
             req.done = true;
-            libwebsockets::lws_cancel_service(libwebsockets::lws_get_context(wsi));
+            libwebsockets::cancel_service(libwebsockets::get_context(wsi));
             return -1;
         }
-        case libwebsockets::CB_CLIENT_APPEND_HANDSHAKE_HEADER: {
+        case CLIENT_APPEND_HANDSHAKE_HEADER: {
             char** p = (char**)in_;
             char* end = *p + len;
             if (req.method == _Method.POST)
             {
                 char[20] digits;
                 sz n = _utoa((usz)req.body.len, (char*)&digits[0], digits.len);
-                if (libwebsockets::lws_add_http_header_by_name(wsi, "content-length:",
+                if (libwebsockets::add_http_header_by_name(wsi, "content-length:",
                         (char*)&digits[0], (int)n, p, end) != 0) return -1;
-                if (libwebsockets::lws_add_http_header_by_name(wsi, "content-type:",
+                if (libwebsockets::add_http_header_by_name(wsi, "content-type:",
                         "application/octet-stream", 24, p, end) != 0) return -1;
-                libwebsockets::lws_client_http_body_pending(wsi, 1);
-                libwebsockets::lws_callback_on_writable(wsi);
+                libwebsockets::client_http_body_pending(wsi, 1);
+                libwebsockets::callback_on_writable(wsi);
             }
             if (req.cfg.user_agent.len > 0)
             {
-                if (libwebsockets::lws_add_http_header_by_name(wsi, "user-agent:",
+                if (libwebsockets::add_http_header_by_name(wsi, "user-agent:",
                         (char*)req.cfg.user_agent.ptr, (int)req.cfg.user_agent.len, p, end) != 0) return -1;
             }
         }
-        case libwebsockets::CB_CLIENT_HTTP_WRITEABLE: {
+        case CLIENT_HTTP_WRITEABLE: {
             if (req.method == _Method.POST)
             {
                 sz remaining = req.body.len - req.sent;
@@ -353,14 +353,14 @@ fn int _client_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason r
                     char[libwebsockets::LWS_PRE + POST_CHUNK] buf;
                     mem::copy((char*)&buf[0] + libwebsockets::LWS_PRE,
                               (char*)req.body.ptr + req.sent, chunk);
-                    if (libwebsockets::lws_write(wsi, (char*)&buf[0] + libwebsockets::LWS_PRE,
-                                                 chunk, libwebsockets::WRITE_HTTP) < 0) return -1;
+                    if (libwebsockets::write(wsi, (char*)&buf[0] + libwebsockets::LWS_PRE,
+                                             chunk, libwebsockets::WriteProtocol.HTTP) < 0) return -1;
                     req.sent += chunk;
-                    libwebsockets::lws_callback_on_writable(wsi);
+                    libwebsockets::callback_on_writable(wsi);
                 }
                 else
                 {
-                    libwebsockets::lws_client_http_body_pending(wsi, 0);
+                    libwebsockets::client_http_body_pending(wsi, 0);
                 }
             }
         }
@@ -376,8 +376,8 @@ fn libwebsockets::Context* _create_ctx()
     libwebsockets::context_info_defaults(&info);
     info.port = libwebsockets::CONTEXT_PORT_NO_LISTEN;
     info.protocols = &client_protocols[0];
-    info.options = libwebsockets::SERVER_OPTION_DO_SSL_GLOBAL_INIT;
-    return libwebsockets::lws_create_context(&info);
+    info.options = libwebsockets::ServerOptions.DO_SSL_GLOBAL_INIT;
+    return libwebsockets::create_context(&info);
 }
 
 fn libwebsockets::Lws* _connect(libwebsockets::Context* ctx, _Request* req)
@@ -391,9 +391,9 @@ fn libwebsockets::Lws* _connect(libwebsockets::Context* ctx, _Request* req)
     ci.method = req.method == _Method.POST ? "POST" : "GET";
     ci.protocol = "http";
     ci.ietf_version_or_minus_one = -1;
-    ci.ssl_connection = req.tls ? libwebsockets::LCCSCF_USE_SSL : 0;
+    ci.ssl_connection = { .use_ssl = req.tls };
     ci.userdata = req;
-    return libwebsockets::lws_client_connect_via_info(&ci);
+    return libwebsockets::client_connect_via_info(&ci);
 }
 
 fn Response? _request(Client* client, _Method method, String url, String body)
@@ -460,8 +460,8 @@ fn Response? _request(Client* client, _Method method, String url, String body)
         .cfg = cfg,
         .method = method,
         .body = body,
-        .host = &host_buf[0],
-        .path = &path_buf[0],
+        .host = (ZString)&host_buf[0],
+        .path = (ZString)&path_buf[0],
         .port = port,
         .tls = tls,
     };
@@ -489,17 +489,17 @@ fn Response? _request(Client* client, _Method method, String url, String body)
             libwebsockets::Lws* wsi = _connect(ctx, &req);
             if (wsi == null)
             {
-                libwebsockets::lws_context_destroy(ctx);
+                libwebsockets::context_destroy(ctx);
                 _fail(&req, _FailKind.CONN);
             }
             else
             {
-                libwebsockets::lws_set_timer_usecs(wsi, (long)cfg.timeout_secs * 1000000L);
+                libwebsockets::set_timer_usecs(wsi, (long)cfg.timeout_secs * 1000000L);
                 while (!req.done)
                 {
-                    libwebsockets::lws_service(ctx, 0);
+                    libwebsockets::service(ctx, 0);
                 }
-                libwebsockets::lws_context_destroy(ctx);
+                libwebsockets::context_destroy(ctx);
             }
         }
         if (!req.failed) break;

@@ -57,14 +57,14 @@ fn int echo_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reas
                      void* user, void* in_, sz len)
 {
     switch (reason) {
-        case libwebsockets::CB_RECEIVE: {
+        case RECEIVE: {
             if (len > MAX_PAYLOAD) return -1;
             char[libwebsockets::LWS_PRE + MAX_PAYLOAD] buf;
             mem::copy((char*)&buf[libwebsockets::LWS_PRE], in_, len);
-            libwebsockets::lws_write(wsi, (char*)&buf[libwebsockets::LWS_PRE],
-                                     len, libwebsockets::WRITE_TEXT);
+            libwebsockets::write(wsi, (char*)&buf[libwebsockets::LWS_PRE],
+                                 len, libwebsockets::WriteProtocol.TEXT);
         }
-        case libwebsockets::CB_CLOSED:
+        case CLOSED:
             io::printn("client disconnected");
         default:
             break;
@@ -85,9 +85,9 @@ fn int main()
     info.port = 9001;
     info.iface = "127.0.0.1";
     info.protocols = &protocols[0];
-    libwebsockets::Context* ctx = libwebsockets::lws_create_context(&info);
+    libwebsockets::Context* ctx = libwebsockets::create_context(&info);
     if (ctx == null) return 1;
-    while (true) libwebsockets::lws_service(ctx, 0);
+    while (true) libwebsockets::service(ctx, 0);
 }
 ```
 
@@ -125,19 +125,19 @@ websocat ws://127.0.0.1:9001 --protocol echo
 
 Thin 1:1 extern bindings for the core C API in `src/libwebsockets.c3i` and `src/context_info.c3`:
 
-- **Opaque handles**: `Lws` (`Wsi`), `Context` (`LwsContext`), `Vhost` (`LwsVhost`).
+- **Opaque handles**: distinct types `Lws` (`Wsi`), `Context` (`LwsContext`), `Vhost` (`LwsVhost`).
 - **Struct mirrors**: `Protocols`, `ContextCreationInfo`, `ClientConnectInfo` — layout-verified against Homebrew's libwebsockets 5.1.0 on arm64 macOS (sizes: 56 / 1000 / 288 bytes).
-- **Constants**: `LWS_PRE`, callback reasons (`CB_*`), write protocols (`WRITE_*`), close statuses (`CLOSE_STATUS_*`), server options (`SERVER_OPTION_*`), client flags (`LCCSCF_*`), log levels (`LLL_*`), and verified header tokens (`WSI_TOKEN_*`).
-- **Functions**: contexts and vhosts (`lws_create_context`, `lws_create_vhost`, ...), service loop (`lws_service`, `lws_cancel_service`), I/O (`lws_write`, `lws_callback_on_writable`, ...), client connections (`lws_client_connect_via_info`), HTTP helpers, logging, and base64.
-- **`context_info_defaults(ContextCreationInfo* info)`**: calls `_lws_context_info_defaults(info, null)`.
+- **Enums, flags, and constants**: `LWS_PRE`, `CallbackReason`, `WriteProtocol`, `CloseStatus`, `ServerOptions`, `ClientSslFlags`, `LogLevel`, and `TokenIndex`.
+- **Functions**: mapped via `@cname("lws_...")` without the `lws_` prefix (`create_context`, `create_vhost`, `service`, `cancel_service`, `write`, `callback_on_writable`, `client_connect_via_info`, HTTP helpers, logging, and base64).
+- **`context_info_defaults(ContextCreationInfo* info)`**: calls `_context_info_defaults(info, null)`.
 
 #### Constraints
 
 - Struct field order must match the installed C headers. If linking against a custom build of libwebsockets, re-verify struct sizes and offsets with a C probe.
-- Every transmit buffer passed to `lws_write` must reserve `LWS_PRE` (16) bytes before the payload.
+- Every transmit buffer passed to `write()` must reserve `LWS_PRE` (16) bytes before the payload.
 - Arrays passed to `ContextCreationInfo.protocols` must be terminated by an entry with a `null` callback.
 - Callbacks execute on the service thread; return a non-zero value from a callback to close the connection.
-- `lws_service` ignores `timeout_ms` since libwebsockets 3.2 and blocks until an event arrives. In multi-threaded setups, call `lws_cancel_service()` from worker threads to wake the service loop.
+- `service()` ignores `timeout_ms` since libwebsockets 3.2 and blocks until an event arrives. In multi-threaded setups, call `cancel_service()` from worker threads to wake the service loop.
 
 ### `module lws`
 

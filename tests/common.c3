@@ -18,7 +18,7 @@ struct Server
 
 Protocols[2] server_protocols;
 
-fn Server start_server(char* name, libwebsockets::CallbackFn callback,
+fn Server start_server(ZString name, libwebsockets::CallbackFn callback,
                        sz per_session_data_size, sz rx_buffer_size)
 {
     server_protocols[0] = {
@@ -35,32 +35,32 @@ fn Server start_server(char* name, libwebsockets::CallbackFn callback,
     info.iface = "127.0.0.1";   // loopback only, never an external interface
     info.protocols = &server_protocols[0];
     info.vhost_name = name;
-    info.options = libwebsockets::SERVER_OPTION_SKIP_SERVER_CANONICAL_NAME;
+    info.options = libwebsockets::ServerOptions.SKIP_SERVER_CANONICAL_NAME;
 
-    libwebsockets::Context* ctx = libwebsockets::lws_create_context(&info);
-    if (ctx == null) { unreachable("lws_create_context failed"); }
-    libwebsockets::Vhost* vh = libwebsockets::lws_get_vhost_by_name(ctx, name);
+    libwebsockets::Context* ctx = libwebsockets::create_context(&info);
+    if (ctx == null) { unreachable("create_context failed"); }
+    libwebsockets::Vhost* vh = libwebsockets::get_vhost_by_name(ctx, name);
     if (vh == null) { unreachable("default vhost missing"); }
-    int port = libwebsockets::lws_get_vhost_listen_port(vh);
+    int port = libwebsockets::get_vhost_listen_port(vh);
     if (port <= 0) { unreachable("could not determine listen port"); }
     return { .ctx = ctx, .port = port };
 }
 
 fn void stop_server(Server* server)
 {
-    libwebsockets::lws_context_destroy(server.ctx);
+    libwebsockets::context_destroy(server.ctx);
     server.ctx = null;
 }
 
 // Drives the event loop until the worker thread marks itself done.
 // Callers must reset client_done to false before starting the worker thread.
-// lws_service blocks until an event is queued (timeout_ms is ignored since
-// lws 3.2); the worker calls lws_cancel_service when finished. max_iterations
+// service() blocks until an event is queued (timeout_ms is ignored since
+// lws 3.2); the worker calls cancel_service() when finished. max_iterations
 // bounds the loop if the worker never signals completion.
 fn void run_until_client_done(Server* server, int max_iterations)
 {
     for (int i = 0; i < max_iterations && !client_done.load(); i++) {
-        libwebsockets::lws_service(server.ctx, 0);
+        libwebsockets::service(server.ctx, 0);
     }
     client_done.store(true);
 }
@@ -152,7 +152,7 @@ fn void http_job_inner(HttpClientJob* job)
 fn void finish_job(HttpClientJob* job)
 {
     client_done.store(true);
-    libwebsockets::lws_cancel_service(job.ctx);
+    libwebsockets::cancel_service(job.ctx);
 }
 
 // Locates the header/body boundary and parses the HTTP status code.

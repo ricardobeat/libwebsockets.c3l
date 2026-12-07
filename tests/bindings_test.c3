@@ -17,50 +17,57 @@ fn void test_lws_pre_constant() @test
 
 fn void test_callback_reason_values() @test
 {
-    assert(CB_ESTABLISHED == 0, "CB_ESTABLISHED must be 0");
-    assert(CB_RECEIVE == 6, "CB_RECEIVE must be 6");
-    assert(CB_SERVER_WRITEABLE == 11, "CB_SERVER_WRITEABLE must be 11");
-    assert(CB_CLIENT_WRITEABLE == 10, "CB_CLIENT_WRITEABLE must be 10");
-    assert(CB_CLOSED == 4, "CB_CLOSED must be 4");
-    assert(CB_USER == 1000, "CB_USER must be 1000");
+    assert((int)CallbackReason.ESTABLISHED == 0, "ESTABLISHED must be 0");
+    assert((int)CallbackReason.RECEIVE == 6, "RECEIVE must be 6");
+    assert((int)CallbackReason.SERVER_WRITEABLE == 11, "SERVER_WRITEABLE must be 11");
+    assert((int)CallbackReason.CLIENT_WRITEABLE == 10, "CLIENT_WRITEABLE must be 10");
+    assert((int)CallbackReason.CLOSED == 4, "CLOSED must be 4");
+    assert((int)CallbackReason.USER == 1000, "USER must be 1000");
 }
 
 fn void test_write_protocol_values() @test
 {
-    assert(WRITE_TEXT == 0, "WRITE_TEXT must be 0");
-    assert(WRITE_BINARY == 1, "WRITE_BINARY must be 1");
-    assert(WRITE_PING == 5, "WRITE_PING must be 5");
-    assert(WRITE_PONG == 6, "WRITE_PONG must be 6");
-    assert(WRITE_NO_FIN == 0x80, "WRITE_NO_FIN must be 0x80");
+    assert((int)WriteProtocol.TEXT == 0, "TEXT must be 0");
+    assert((int)WriteProtocol.BINARY == 1, "BINARY must be 1");
+    assert((int)WriteProtocol.PING == 5, "PING must be 5");
+    assert((int)WriteProtocol.PONG == 6, "PONG must be 6");
+    assert((int)WriteProtocol.NO_FIN == 0x80, "NO_FIN must be 0x80");
 }
 
 fn void test_close_status_values() @test
 {
-    assert(CLOSE_STATUS_NORMAL == 1000, "CLOSE_STATUS_NORMAL must be 1000");
-    assert(CLOSE_STATUS_ABNORMAL == 1006, "CLOSE_STATUS_ABNORMAL must be 1006");
-    assert(CLOSE_STATUS_TLS_FAILURE == 1015, "CLOSE_STATUS_TLS_FAILURE must be 1015");
+    assert((int)CloseStatus.NORMAL == 1000, "NORMAL must be 1000");
+    assert((int)CloseStatus.ABNORMAL == 1006, "ABNORMAL must be 1006");
+    assert((int)CloseStatus.TLS_FAILURE == 1015, "TLS_FAILURE must be 1015");
 }
 
 fn void test_server_option_flags() @test
 {
-    assert(SERVER_OPTION_DO_SSL_GLOBAL_INIT == 1 << 12, "SSL_GLOBAL_INIT flag must be bit 12");
-    assert(SERVER_OPTION_VERIFY_HOSTNAME == 1ul << 32, "VERIFY_HOSTNAME must be bit 32");
-    assert(SERVER_OPTION_REQUIRE_VALID_OPENSSL_CLIENT_CERT == (1 << 1) | (1 << 12),
+    assert((ulong)ServerOptions.DO_SSL_GLOBAL_INIT == 1ul << 12, "DO_SSL_GLOBAL_INIT must be bit 12");
+    assert((ulong)ServerOptions.DISABLE_TLS_SESSION_CACHE == 1ul << 31, "DISABLE_TLS_SESSION_CACHE must be bit 31");
+    assert((ulong)ServerOptions.VERIFY_HOSTNAME == 1ul << 32, "VERIFY_HOSTNAME must be bit 32");
+    assert((ulong)ServerOptions.REQUIRE_VALID_OPENSSL_CLIENT_CERT == ((1ul << 1) | (1ul << 12)),
         "REQUIRE_VALID_OPENSSL_CLIENT_CERT is a compound flag");
 }
 
-fn void test_lccscf_flags() @test
+fn void test_client_ssl_flags() @test
 {
-    assert(LCCSCF_USE_SSL == 1, "LCCSCF_USE_SSL must be 1");
-    assert(LCCSCF_ALLOW_SELFSIGNED == 2, "LCCSCF_ALLOW_SELFSIGNED must be 2");
-    assert(LCCSCF_NO_IPV6 == 0x10, "LCCSCF_NO_IPV6 must be 0x10");
+    ClientSslFlags use_ssl = { .use_ssl = true };
+    ClientSslFlags selfsigned = { .allow_selfsigned = true };
+    ClientSslFlags no_ipv6 = { .no_ipv6 = true };
+    assert((int)use_ssl == 1, "use_ssl must be bit 0");
+    assert((int)selfsigned == 2, "allow_selfsigned must be bit 1");
+    assert((int)no_ipv6 == 0x10, "no_ipv6 must be bit 4");
 }
 
 fn void test_log_level_flags() @test
 {
-    assert(LLL_ERR == 1, "LLL_ERR must be bit 0");
-    assert(LLL_WARN == 2, "LLL_WARN must be bit 1");
-    assert(LLL_NOTICE == 4, "LLL_NOTICE must be bit 2");
+    LogLevel err = { .err = true };
+    LogLevel warn = { .warn = true };
+    LogLevel notice = { .notice = true };
+    assert((int)err == 1, "err must be bit 0");
+    assert((int)warn == 2, "warn must be bit 1");
+    assert((int)notice == 4, "notice must be bit 2");
 }
 
 fn void test_context_create_destroy() @test
@@ -69,7 +76,7 @@ fn void test_context_create_destroy() @test
     context_info_defaults(&info);
     info.port = CONTEXT_PORT_NO_LISTEN;
     info.protocols = null;
-    Context* ctx = lws_create_context(&info);
+    Context* ctx = create_context(&info);
     assert(ctx != null, "context creation failed");
-    lws_context_destroy(ctx);
+    context_destroy(ctx);
 }

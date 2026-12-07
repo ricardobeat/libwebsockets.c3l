@@ -54,17 +54,17 @@ fn int send_api_response(libwebsockets::Lws* wsi)
     char* end = base + buf.len;
     char* p = start;
 
-    if (libwebsockets::lws_add_http_header_status(wsi, (uint)g_response_status, &p, end) != 0 ||
-        libwebsockets::lws_add_http_header_by_token(wsi,
-                libwebsockets::WSI_TOKEN_HTTP_CONTENT_TYPE, "text/plain", 10, &p, end) != 0 ||
-        libwebsockets::lws_add_http_header_by_name(wsi, "server:", "lwsapi-test", 11, &p, end) != 0 ||
-        libwebsockets::lws_add_http_header_content_length(wsi, (ulong)g_response_body_len, &p, end) != 0 ||
-        libwebsockets::lws_finalize_http_header(wsi, &p, end) != 0)
+    if (libwebsockets::add_http_header_status(wsi, (uint)g_response_status, &p, end) != 0 ||
+        libwebsockets::add_http_header_by_token(wsi,
+                libwebsockets::TokenIndex.HTTP_CONTENT_TYPE, "text/plain", 10, &p, end) != 0 ||
+        libwebsockets::add_http_header_by_name(wsi, "server:", "lwsapi-test", 11, &p, end) != 0 ||
+        libwebsockets::add_http_header_content_length(wsi, (ulong)g_response_body_len, &p, end) != 0 ||
+        libwebsockets::finalize_http_header(wsi, &p, end) != 0)
     {
         return 1;
     }
     int hdr_len = (int)(p - start);
-    if (libwebsockets::lws_write(wsi, start, hdr_len, libwebsockets::WRITE_HTTP_HEADERS) != hdr_len)
+    if (libwebsockets::write(wsi, start, hdr_len, libwebsockets::WriteProtocol.HTTP_HEADERS) != hdr_len)
     {
         return 1;
     }
@@ -74,13 +74,13 @@ fn int send_api_response(libwebsockets::Lws* wsi)
         char[libwebsockets::LWS_PRE + TEST_BODY_CAP] body_buf;
         mem::copy((char*)&body_buf[0] + libwebsockets::LWS_PRE, &g_response_body[0],
                   g_response_body_len);
-        if (libwebsockets::lws_write(wsi, (char*)&body_buf[0] + libwebsockets::LWS_PRE,
-                                     g_response_body_len, libwebsockets::WRITE_HTTP) < 0)
+        if (libwebsockets::write(wsi, (char*)&body_buf[0] + libwebsockets::LWS_PRE,
+                                 g_response_body_len, libwebsockets::WriteProtocol.HTTP) < 0)
         {
             return 1;
         }
     }
-    return libwebsockets::lws_http_transaction_completed(wsi);
+    return libwebsockets::http_transaction_completed(wsi);
 }
 
 fn int test_server_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reason,
@@ -89,18 +89,18 @@ fn int test_server_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReas
     ServerPss* pss = (ServerPss*)user;
     switch (reason)
     {
-        case libwebsockets::CB_HTTP:
+        case HTTP:
             if (g_silent) break;
             // requests with a body are answered once the body has arrived
-            if (libwebsockets::lws_hdr_total_length(wsi, libwebsockets::WSI_TOKEN_HTTP_CONTENT_LENGTH) > 0) break;
+            if (libwebsockets::hdr_total_length(wsi, libwebsockets::TokenIndex.HTTP_CONTENT_LENGTH) > 0) break;
             return send_api_response(wsi);
-        case libwebsockets::CB_HTTP_BODY:
+        case HTTP_BODY:
             if (pss.req_body_len + len <= (sz)pss.req_body.len)
             {
                 mem::copy(&pss.req_body[pss.req_body_len], in_, len);
                 pss.req_body_len += len;
             }
-        case libwebsockets::CB_HTTP_BODY_COMPLETION:
+        case HTTP_BODY_COMPLETION:
             g_req_body_len = pss.req_body_len;
             mem::copy(&g_req_body[0], (char*)&pss.req_body[0], pss.req_body_len);
             return send_api_response(wsi);
@@ -153,9 +153,9 @@ struct ApiJob
 // Runs one lws:: exchange on a worker thread while the main thread services
 // the server context. Fully time-bounded: the client watchdog caps the whole
 // exchange at `timeout_secs`, and the worker wakes the server loop.
-fn void run_api_exchange(String vhost, String path, bool do_post, String post_body, uint timeout_secs)
+fn void run_api_exchange(ZString vhost, String path, bool do_post, String post_body, uint timeout_secs)
 {
-    Server server = libwebsockets_test_common::start_server((char*)vhost.ptr,
+    Server server = libwebsockets_test_common::start_server(vhost,
             &test_server_callback, (sz)ServerPss::size, 4096);
 
     char[256] url_buf;
@@ -229,7 +229,7 @@ fn int api_job_thread(void* arg)
         r.free(); // verify idempotent free
     }
     libwebsockets_test_common::client_done.store(true);
-    libwebsockets::lws_cancel_service(job.server_ctx);
+    libwebsockets::cancel_service(job.server_ctx);
     return 0;
 }
 

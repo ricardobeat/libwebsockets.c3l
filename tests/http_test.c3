@@ -33,10 +33,10 @@ fn int http_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reas
 {
     switch (reason)
     {
-        case libwebsockets::CB_HTTP: {
-            g_host_len = libwebsockets::lws_hdr_total_length(wsi, libwebsockets::WSI_TOKEN_HOST);
-            g_uri_len = libwebsockets::lws_hdr_copy(wsi, &g_uri[0], g_uri.len,
-                                                    libwebsockets::WSI_TOKEN_GET_URI);
+        case HTTP: {
+            g_host_len = libwebsockets::hdr_total_length(wsi, libwebsockets::TokenIndex.HOST);
+            g_uri_len = libwebsockets::hdr_copy(wsi, &g_uri[0], g_uri.len,
+                                                libwebsockets::TokenIndex.GET_URI);
 
             char[512] buf;
             char* base = (char*)&buf[0];
@@ -44,28 +44,28 @@ fn int http_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reas
             char* end = base + buf.len;
             char* p = start;
 
-            if (libwebsockets::lws_add_http_header_status(wsi, (uint)g_response_status, &p, end) != 0 ||
-                libwebsockets::lws_add_http_header_by_token(wsi,
-                        libwebsockets::WSI_TOKEN_HTTP_CONTENT_TYPE, "text/plain",
+            if (libwebsockets::add_http_header_status(wsi, (uint)g_response_status, &p, end) != 0 ||
+                libwebsockets::add_http_header_by_token(wsi,
+                        libwebsockets::TokenIndex.HTTP_CONTENT_TYPE, "text/plain",
                         10, &p, end) != 0)
             {
                 return 1;
             }
             if (g_add_custom_header &&
-                libwebsockets::lws_add_http_header_by_name(wsi, "x-lws-c3:",
+                libwebsockets::add_http_header_by_name(wsi, "x-lws-c3:",
                         "c3test", 6, &p, end) != 0)
             {
                 return 1;
             }
-            if (libwebsockets::lws_add_http_header_content_length(wsi,
+            if (libwebsockets::add_http_header_content_length(wsi,
                         (ulong)g_response_body_len, &p, end) != 0 ||
-                libwebsockets::lws_finalize_http_header(wsi, &p, end) != 0)
+                libwebsockets::finalize_http_header(wsi, &p, end) != 0)
             {
                 return 1;
             }
             int hdr_len = (int)(p - start);
-            if (libwebsockets::lws_write(wsi, start, hdr_len,
-                                         libwebsockets::WRITE_HTTP_HEADERS) != hdr_len)
+            if (libwebsockets::write(wsi, start, hdr_len,
+                                     libwebsockets::WriteProtocol.HTTP_HEADERS) != hdr_len)
             {
                 return 1;
             }
@@ -75,12 +75,12 @@ fn int http_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason reas
             mem::copy((char*)&body_buf[0] + libwebsockets::LWS_PRE, &g_response_body[0],
                       g_response_body_len);
             if (g_response_body_len > 0 &&
-                libwebsockets::lws_write(wsi, (char*)&body_buf[0] + libwebsockets::LWS_PRE,
-                                         g_response_body_len, libwebsockets::WRITE_HTTP) < 0)
+                libwebsockets::write(wsi, (char*)&body_buf[0] + libwebsockets::LWS_PRE,
+                                     g_response_body_len, libwebsockets::WriteProtocol.HTTP) < 0)
             {
                 return 1;
             }
-            return libwebsockets::lws_http_transaction_completed(wsi);
+            return libwebsockets::http_transaction_completed(wsi);
         }
         default:
             break;
@@ -105,9 +105,9 @@ fn void configure_http_response(int status, String body, bool custom_header)
 // Starts the server, runs one GET exchange on a worker thread while the main
 // thread services the event loop, then tears down. The worker is bounded by
 // CLIENT_TIMEOUT_MS and wakes the service loop via lws_cancel_service.
-fn void run_http_test(String vhost_name, String path)
+fn void run_http_test(ZString vhost_name, String path)
 {
-    Server server = libwebsockets_test_common::start_server((char*)vhost_name.ptr, &http_callback, 0, 4096);
+    Server server = libwebsockets_test_common::start_server(vhost_name, &http_callback, 0, 4096);
 
     libwebsockets_test_common::HttpClientJob job = {};
     job.ctx = server.ctx;
