@@ -2,6 +2,7 @@ module lws;
 
 import libwebsockets;
 import std::core::mem;
+import std::atomic;
 
 // Synchronous HTTP/HTTPS client built on libwebsockets.
 //
@@ -34,12 +35,14 @@ struct Response
 // Returns true for 2xx status codes.
 fn bool Response.ok(&self) => self.status >= 200 && self.status < 300;
 
-// Frees the headers and body buffers. Safe to call on a zero-initialized
-// Response; must not be called more than once on the same value.
+// Frees the headers and body buffers and zeroes them. Safe to call on a
+// zero-initialized Response or more than once on the same value.
 fn void Response.free(&self)
 {
     mem::free((void*)self.headers.ptr);
     mem::free((void*)self.body.ptr);
+    self.headers = {};
+    self.body = {};
 }
 
 // Returns the value of the named response header (ASCII case-insensitive),
@@ -195,13 +198,13 @@ libwebsockets::Protocols[2] client_protocols = {
     { .name = null, .callback = null },
 };
 
-bool log_level_set;
+Atomic{bool} log_level_set;
 
 fn void _set_log_level()
 {
-    if (log_level_set) return;
+    if (log_level_set.load()) return;
     libwebsockets::lws_set_log_level(libwebsockets::LLL_ERR | libwebsockets::LLL_WARN, null);
-    log_level_set = true;
+    log_level_set.store(true);
 }
 
 fn void _fail(_Request* req, _FailKind kind)
@@ -325,7 +328,7 @@ fn int _client_callback(libwebsockets::Lws* wsi, libwebsockets::CallbackReason r
             char* end = *p + len;
             if (req.method == _Method.POST)
             {
-                char[16] digits;
+                char[20] digits;
                 sz n = _utoa((usz)req.body.len, (char*)&digits[0], digits.len);
                 if (libwebsockets::lws_add_http_header_by_name(wsi, "content-length:",
                         (char*)&digits[0], (int)n, p, end) != 0) return -1;
@@ -401,6 +404,7 @@ fn Response? _request(Client* client, _Method method, String url, String body)
     sz? sep = url.index_of("://");
     if (try s = sep)
     {
+        if (s == 0 || s + 3 >= url.len) return URL_ERROR~;
         scheme = url[..s - 1];
         rest = url[s + 3..url.len - 1];
     }
@@ -412,6 +416,7 @@ fn Response? _request(Client* client, _Method method, String url, String body)
     sz? slash = rest.index_of("/");
     if (try s = slash)
     {
+        if (s == 0) return URL_ERROR~;
         host = rest[..s - 1];
         path = rest[s..rest.len - 1];
     }
@@ -419,16 +424,17 @@ fn Response? _request(Client* client, _Method method, String url, String body)
     sz? colon = host.index_of_char_from(':', 0);
     if (try c = colon)
     {
+        if (c == 0 || c + 1 >= host.len) return URL_ERROR~;
         String port_str = host[c + 1..host.len - 1];
-        if (port_str.len == 0) return URL_ERROR~;
         port = 0;
         for (usz i = 0; i < port_str.len; i++)
         {
             char d = port_str[i];
             if (d < '0' || d > '9') return URL_ERROR~;
             port = port * 10 + (d - '0');
+            if (port > 65535) return URL_ERROR~;
         }
-        if (port <= 0 || port > 65535) return URL_ERROR~;
+        if (port <= 0) return URL_ERROR~;
         host = host[..c - 1];
     }
     if (host.len == 0) return URL_ERROR~;
@@ -513,6 +519,9 @@ fn Response? _request(Client* client, _Method method, String url, String body)
             default:                return TRANSPORT_ERROR~;
         }
     }
+
+    if (req.headers.len == 0) mem::free((void*)req.headers.data.ptr);
+    if (req.body_buf.len == 0) mem::free((void*)req.body_buf.data.ptr);
 
     Response resp = {
         .status = req.status,
